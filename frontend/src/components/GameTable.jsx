@@ -21,6 +21,8 @@ export default function GameTable({
   const [eventFeed, setEventFeed] = useState([]);
   const [revealRoundCards, setRevealRoundCards] = useState(null);
   const chatEndRef = useRef(null);
+  const roundEndedRef = useRef(false);
+  const roundClearTimerRef = useRef(null);
 
   const game = room.game;
 
@@ -28,35 +30,78 @@ export default function GameTable({
     const ev = game?.lastEvent;
     const msg = ev?.message;
     if (!msg) return;
+
+    const newItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: msg,
+      type: ev.type || 'info',
+    };
+
+    if (ev.type === 'game_started') {
+      if (roundClearTimerRef.current) {
+        clearTimeout(roundClearTimerRef.current);
+        roundClearTimerRef.current = null;
+      }
+      roundEndedRef.current = false;
+      setRevealRoundCards(null);
+      setEventFeed([newItem]);
+      return;
+    }
+
+    if (ev.type === 'card_played') {
+      setRevealRoundCards(null);
+      if (roundClearTimerRef.current) {
+        clearTimeout(roundClearTimerRef.current);
+        roundClearTimerRef.current = null;
+      }
+      if (roundEndedRef.current) {
+        roundEndedRef.current = false;
+        setEventFeed([newItem]);
+      } else {
+        setEventFeed((prev) => {
+          if (prev.length > 0 && prev[prev.length - 1].text === msg) return prev;
+          return [...prev, newItem].slice(-10);
+        });
+      }
+      return;
+    }
+
     setEventFeed((prev) => {
       if (prev.length > 0 && prev[prev.length - 1].text === msg) return prev;
-      const next = [
-        ...prev,
-        {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          text: msg,
-          type: ev.type || 'info',
-        },
-      ];
-      return next.slice(-10);
+      return [...prev, newItem].slice(-10);
     });
 
     // Briefly show the completed round or strike cards on the table (~2.2s),
-    // then automatically clear so cards go to the collector / discard pile.
-    if (ev.type === 'strike' && ev.struckCards?.length) {
-      setRevealRoundCards({ type: 'strike', cards: ev.struckCards });
-      const timer = setTimeout(() => setRevealRoundCards(null), 2200);
-      return () => clearTimeout(timer);
-    }
-    if (ev.type === 'round_complete' && ev.roundCards?.length) {
-      setRevealRoundCards({ type: 'round_complete', cards: ev.roundCards });
-      const timer = setTimeout(() => setRevealRoundCards(null), 2000);
-      return () => clearTimeout(timer);
-    }
-    if (ev.type === 'card_played') {
-      setRevealRoundCards(null);
+    // then automatically clear both the revealed cards and the round's live feed.
+    if (ev.type === 'strike' || ev.type === 'round_complete') {
+      roundEndedRef.current = true;
+      if (roundClearTimerRef.current) {
+        clearTimeout(roundClearTimerRef.current);
+      }
+
+      if (ev.type === 'strike' && ev.struckCards?.length) {
+        setRevealRoundCards({ type: 'strike', cards: ev.struckCards });
+      } else if (ev.type === 'round_complete' && ev.roundCards?.length) {
+        setRevealRoundCards({ type: 'round_complete', cards: ev.roundCards });
+      }
+
+      const delay = ev.type === 'strike' ? 2200 : 2000;
+      roundClearTimerRef.current = setTimeout(() => {
+        roundClearTimerRef.current = null;
+        roundEndedRef.current = false;
+        setRevealRoundCards(null);
+        setEventFeed([]);
+      }, delay);
     }
   }, [game?.lastEvent]);
+
+  useEffect(() => {
+    return () => {
+      if (roundClearTimerRef.current) {
+        clearTimeout(roundClearTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -130,6 +175,7 @@ export default function GameTable({
     const isConnected = opp.connectionStatus === 'connected';
     const peerVoice = voice?.peerVoiceStates?.[opp.id];
     const isLocallyMuted = voice?.locallyMutedIds?.has(opp.id);
+    const isSpeaking = voice?.speakingIds?.has(opp.id);
 
     return (
       <div
@@ -183,7 +229,7 @@ export default function GameTable({
                 : `Mute ${opp.name} for yourself`
             }
           >
-            {isLocallyMuted ? '🔇' : peerVoice.isMuted ? '🎙️✕' : '🔊'}
+            {isLocallyMuted ? '🔇' : peerVoice.isMuted ? '🎙️✕' : isSpeaking ? '🗣️' : '🔊'}
           </button>
         )}
       </div>
@@ -460,7 +506,8 @@ export default function GameTable({
               game.myHand.map((card, idx) => {
                 const total = game.myHand.length;
                 const t = total > 1 ? (idx / (total - 1)) * 2 - 1 : 0;
-                const archY = Math.round(t * t * 26);
+                const archY = Math.round(t * t * 14);
+                const archRot = (t * 5).toFixed(2);
                 const canPlay = playableSet.has(card.id);
                 const hintTitle = canPlay
                   ? `Throw ${card.rank} of ${card.suit}`
@@ -473,7 +520,10 @@ export default function GameTable({
                   <div
                     key={card.id}
                     className="arch-card-slot"
-                    style={{ '--arch-y': `${archY}px` }}
+                    style={{
+                      '--arch-y': `${archY}px`,
+                      '--arch-rot': `${archRot}deg`,
+                    }}
                   >
                     <PlayingCard
                       card={card}

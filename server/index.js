@@ -83,6 +83,7 @@ io.on('connection', (socket) => {
       return;
     }
 
+    socket.join(result.room.id);
     const state = roomManager.serializeRoom(result.room, playerId, serializeGameState);
     if (ack) ack({ ok: true, room: state });
     broadcastRoomState(result.room);
@@ -100,6 +101,7 @@ io.on('connection', (socket) => {
       return;
     }
 
+    socket.join(result.room.id);
     const state = roomManager.serializeRoom(result.room, playerId, serializeGameState);
     if (ack) ack({ ok: true, room: state });
     broadcastRoomState(result.room);
@@ -116,6 +118,7 @@ io.on('connection', (socket) => {
       return;
     }
 
+    socket.join(result.room.id);
     const state = roomManager.serializeRoom(result.room, playerId, serializeGameState);
     if (ack) ack({ ok: true, room: state });
     broadcastRoomState(result.room);
@@ -128,6 +131,7 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (roomId) socket.leave(roomId);
     if (ack) ack({ ok: true });
     if (!result.roomDeleted && result.room) {
       broadcastRoomState(result.room);
@@ -185,7 +189,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // WebRTC Voice Chat Signaling
+  // Socket.IO Live Voice Chat Relay
   socket.on('voice_state', ({ roomId, playerId, voiceEnabled, isMuted } = {}) => {
     const room = roomManager.getRoom(roomId);
     if (!room) return;
@@ -194,42 +198,26 @@ io.on('connection', (socket) => {
       sender.voiceEnabled = Boolean(voiceEnabled);
       sender.voiceMuted = Boolean(isMuted);
     }
-    for (const p of room.players) {
-      if (p.id !== playerId && p.connectionStatus === 'connected' && p.socketId) {
-        io.to(p.socketId).emit('voice_peer_state', {
-          playerId,
-          voiceEnabled: Boolean(voiceEnabled),
-          isMuted: Boolean(isMuted),
-        });
-      }
-    }
+    socket.to(roomId).emit('voice_peer_state', {
+      playerId,
+      voiceEnabled: Boolean(voiceEnabled),
+      isMuted: Boolean(isMuted),
+    });
   });
 
-  socket.on('voice_offer', ({ roomId, fromPlayerId, toPlayerId, offer } = {}) => {
+  socket.on('voice_audio', ({ roomId, fromPlayerId, sampleRate, audio } = {}) => {
+    if (!roomId || !fromPlayerId || !audio) return;
     const room = roomManager.getRoom(roomId);
     if (!room) return;
-    const target = room.players.find((p) => p.id === toPlayerId);
-    if (target?.connectionStatus === 'connected' && target.socketId) {
-      io.to(target.socketId).emit('voice_offer', { fromPlayerId, offer });
+    const sender = room.players.find((p) => p.id === fromPlayerId);
+    if (!sender || sender.socketId !== socket.id || !sender.voiceEnabled || sender.voiceMuted) {
+      return;
     }
-  });
-
-  socket.on('voice_answer', ({ roomId, fromPlayerId, toPlayerId, answer } = {}) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-    const target = room.players.find((p) => p.id === toPlayerId);
-    if (target?.connectionStatus === 'connected' && target.socketId) {
-      io.to(target.socketId).emit('voice_answer', { fromPlayerId, answer });
-    }
-  });
-
-  socket.on('voice_ice_candidate', ({ roomId, fromPlayerId, toPlayerId, candidate } = {}) => {
-    const room = roomManager.getRoom(roomId);
-    if (!room) return;
-    const target = room.players.find((p) => p.id === toPlayerId);
-    if (target?.connectionStatus === 'connected' && target.socketId) {
-      io.to(target.socketId).emit('voice_ice_candidate', { fromPlayerId, candidate });
-    }
+    socket.to(roomId).emit('voice_audio', {
+      fromPlayerId,
+      sampleRate: sampleRate || 16000,
+      audio,
+    });
   });
 
   socket.on('disconnect', () => {

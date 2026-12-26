@@ -1,150 +1,191 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-];
+const TARGET_SAMPLE_RATE = 16000;
+const CAPTURE_BUFFER_SIZE = 4096;
+const SILENCE_RMS_THRESHOLD = 0.004;
+const VOICE_HANGOVER_MS = 350;
 
-export function useVoiceChat({ socketRef, room, playerId }) {
+/**
+ * Downsamples a Float32Array audio buffer from `inputRate` to `outputRate`
+ * using linear interpolation.
+ */
+function downsampleBuffer(buffer, inputRate, outputRate) {
+  if (inputRate === outputRate) return buffer;
+  const ratio = inputRate / outputRate;
+  const newLength = Math.max(1, Math.round(buffer.length / ratio));
+  const result = new Float32Array(newLength);
+  for (let i = 0; i < newLength; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const s0 = buffer[idx] ?? 0;
+    const s1 = buffer[Math.min(idx + 1, buffer.length - 1)] ?? s0;
+    result[i] = s0 + (s1 - s0) * frac;
+  }
+  return result;
+}
+
+/**
+ * Converts a Float32Array [-1, 1] into an Int16Array PCM buffer.
+ */
+function float32ToInt16(float32) {
+  const int16 = new Int16Array(float32.length);
+  for (let i = 0; i < float32.length; i++) {
+    const s = Math.max(-1, Math.min(1, float32[i]));
+    int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return int16;
+}
+
+/**
+ * Converts an Int16Array (or ArrayBuffer / Uint8Array view) into Float32Array.
+ */
+function pcmToFloat32(rawAudio) {
+  let int16;
+  if (rawAudio instanceof Int16Array) {
+    int16 = rawAudio;
+  } else if (rawAudio instanceof ArrayBuffer) {
+    int16 = new Int16Array(rawAudio);
+  } else if (ArrayBuffer.isView(rawAudio)) {
+    int16 = new Int16Array(
+      rawAudio.buffer,
+      rawAudio.byteOffset,
+      Math.floor(rawAudio.byteLength / 2)
+    );
+  } else {
+    return null;
+  }
+
+  const float32 = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i++) {
+    float32[i] = int16[i] / 32768;
+  }
+  return float32;
+}
+
+export function useVoiceChat({ socketRef, connected, room, playerId }) {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [peerVoiceStates, setPeerVoiceStates] = useState({});
   const [locallyMutedIds, setLocallyMutedIds] = useState(() => new Set());
+  const [speakingIds, setSpeakingIds] = useState(() => new Set());
 
   const localStreamRef = useRef(null);
-  const peersRef = useRef(new Map()); // remotePlayerId -> RTCPeerConnection
-  const pendingIceRef = useRef(new Map()); // remotePlayerId -> RTCIceCandidateInit[]
-  const audioElsRef = useRef(new Map()); // remotePlayerId -> HTMLAudioElement
+  const audioCtxRef = useRef(null);
+  const captureSourceRef = useRef(null);
+  const processorRef = useRef(null);
+  const silentGainRef = useRef(null);
+
+  const peerGainsRef = useRef(new Map()); // remoteId -> GainNode
+  const nextPlayTimeRef = useRef(new Map()); // remoteId -> number (AudioContext time)
+  const speakingTimersRef = useRef(new Map()); // playerId -> timeoutId
+  const lastVoiceActiveRef = useRef(0);
+
   const locallyMutedRef = useRef(locallyMutedIds);
   const voiceEnabledRef = useRef(voiceEnabled);
+  const isMutedRef = useRef(isMuted);
+  const roomIdRef = useRef(room?.id || null);
 
   locallyMutedRef.current = locallyMutedIds;
   voiceEnabledRef.current = voiceEnabled;
+  isMutedRef.current = isMuted;
 
   const roomId = room?.id || null;
+  roomIdRef.current = roomId;
 
-  const cleanupPeer = useCallback((remoteId) => {
-    const pc = peersRef.current.get(remoteId);
-    if (pc) {
-      pc.close();
-      peersRef.current.delete(remoteId);
-    }
-    pendingIceRef.current.delete(remoteId);
-    const audio = audioElsRef.current.get(remoteId);
-    if (audio) {
-      audio.srcObject = null;
-      audio.remove();
-      audioElsRef.current.delete(remoteId);
-    }
+  const markSpeaking = useCallback((pid) => {
+    setSpeakingIds((prev) => {
+      if (prev.has(pid)) return prev;
+      const next = new Set(prev);
+      next.add(pid);
+      return next;
+    });
+
+    const prevTimer = speakingTimersRef.current.get(pid);
+    if (prevTimer) clearTimeout(prevTimer);
+    const timer = setTimeout(() => {
+      speakingTimersRef.current.delete(pid);
+      setSpeakingIds((prev) => {
+        if (!prev.has(pid)) return prev;
+        const next = new Set(prev);
+        next.delete(pid);
+        return next;
+      });
+    }, VOICE_HANGOVER_MS);
+    speakingTimersRef.current.set(pid, timer);
   }, []);
 
-  const cleanupAllPeers = useCallback(() => {
-    for (const remoteId of Array.from(peersRef.current.keys())) {
-      cleanupPeer(remoteId);
+  const ensureAudioContext = useCallback(async () => {
+    let ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === 'closed') {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
     }
-  }, [cleanupPeer]);
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    return ctx;
+  }, []);
 
-  const disableVoice = useCallback(() => {
+  const cleanupCaptureNodes = useCallback(() => {
+    if (processorRef.current) {
+      processorRef.current.onaudioprocess = null;
+      processorRef.current.disconnect();
+      processorRef.current = null;
+    }
+    if (captureSourceRef.current) {
+      captureSourceRef.current.disconnect();
+      captureSourceRef.current = null;
+    }
+    if (silentGainRef.current) {
+      silentGainRef.current.disconnect();
+      silentGainRef.current = null;
+    }
     if (localStreamRef.current) {
       for (const track of localStreamRef.current.getTracks()) {
         track.stop();
       }
       localStreamRef.current = null;
     }
-    cleanupAllPeers();
+  }, []);
+
+  const cleanupPlayback = useCallback(() => {
+    for (const gain of peerGainsRef.current.values()) {
+      gain.disconnect();
+    }
+    peerGainsRef.current.clear();
+    nextPlayTimeRef.current.clear();
+
+    for (const timer of speakingTimersRef.current.values()) {
+      clearTimeout(timer);
+    }
+    speakingTimersRef.current.clear();
+    setSpeakingIds(new Set());
+
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+  }, []);
+
+  const disableVoice = useCallback(() => {
+    cleanupCaptureNodes();
+    cleanupPlayback();
     voiceEnabledRef.current = false;
+    isMutedRef.current = false;
     setVoiceEnabled(false);
     setIsMuted(false);
-    if (socketRef.current && roomId) {
+    if (socketRef.current && roomIdRef.current) {
       socketRef.current.emit('voice_state', {
-        roomId,
+        roomId: roomIdRef.current,
         playerId,
         voiceEnabled: false,
         isMuted: false,
       });
     }
-  }, [cleanupAllPeers, playerId, roomId, socketRef]);
-
-  const flushPendingIce = useCallback(async (remoteId, pc) => {
-    const queue = pendingIceRef.current.get(remoteId);
-    if (!queue || queue.length === 0) return;
-    pendingIceRef.current.delete(remoteId);
-    for (const candidate of queue) {
-      try {
-        await pc.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch {
-        // Ignore stale candidates
-      }
-    }
-  }, []);
-
-  const createPeerConnection = useCallback(
-    (remoteId) => {
-      cleanupPeer(remoteId);
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-
-      if (localStreamRef.current) {
-        for (const track of localStreamRef.current.getTracks()) {
-          pc.addTrack(track, localStreamRef.current);
-        }
-      }
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate && socketRef.current && roomId) {
-          socketRef.current.emit('voice_ice_candidate', {
-            roomId,
-            fromPlayerId: playerId,
-            toPlayerId: remoteId,
-            candidate: event.candidate,
-          });
-        }
-      };
-
-      pc.ontrack = (event) => {
-        let audio = audioElsRef.current.get(remoteId);
-        if (!audio) {
-          audio = document.createElement('audio');
-          audio.autoplay = true;
-          audio.playsInline = true;
-          audio.style.display = 'none';
-          document.body.appendChild(audio);
-          audioElsRef.current.set(remoteId, audio);
-        }
-        audio.srcObject = event.streams[0];
-        audio.muted = locallyMutedRef.current.has(remoteId);
-        audio.onloadedmetadata = () => {
-          audio.play().catch(() => {});
-        };
-        audio.play().catch(() => {});
-      };
-
-      peersRef.current.set(remoteId, pc);
-      return pc;
-    },
-    [cleanupPeer, playerId, roomId, socketRef]
-  );
-
-  const callPeer = useCallback(
-    async (remoteId) => {
-      if (!voiceEnabledRef.current || !socketRef.current || !roomId) return;
-      if (peersRef.current.has(remoteId)) return;
-      try {
-        const pc = createPeerConnection(remoteId);
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        socketRef.current.emit('voice_offer', {
-          roomId,
-          fromPlayerId: playerId,
-          toPlayerId: remoteId,
-          offer,
-        });
-      } catch {
-        // Ignore transient signaling errors
-      }
-    },
-    [createPeerConnection, playerId, roomId, socketRef]
-  );
+  }, [cleanupCaptureNodes, cleanupPlayback, playerId, socketRef]);
 
   // Keep peerVoiceStates synced with room.players (handles late joiners & reconnects)
   useEffect(() => {
@@ -159,24 +200,19 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       }
     }
     setPeerVoiceStates((prev) => ({ ...prev, ...synced }));
+  }, [playerId, room]);
 
-    // If we are in voice, initiate connections to peers with larger IDs
-    if (voiceEnabledRef.current) {
-      for (const p of room.players) {
-        if (
-          p.id !== playerId &&
-          p.voiceEnabled &&
-          p.connectionStatus === 'connected' &&
-          playerId < p.id &&
-          !peersRef.current.has(p.id)
-        ) {
-          callPeer(p.id);
-        } else if (p.id !== playerId && !p.voiceEnabled && peersRef.current.has(p.id)) {
-          cleanupPeer(p.id);
-        }
-      }
+  // Re-announce voice state if socket reconnects while voice is enabled
+  useEffect(() => {
+    if (connected && voiceEnabledRef.current && socketRef.current && roomId) {
+      socketRef.current.emit('voice_state', {
+        roomId,
+        playerId,
+        voiceEnabled: true,
+        isMuted: isMutedRef.current,
+      });
     }
-  }, [callPeer, cleanupPeer, playerId, room]);
+  }, [connected, playerId, roomId, socketRef]);
 
   const enableVoice = useCallback(async () => {
     setVoiceError('');
@@ -185,36 +221,85 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = await ensureAudioContext();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       localStreamRef.current = stream;
+
+      const source = ctx.createMediaStreamSource(stream);
+      const processor = ctx.createScriptProcessor(CAPTURE_BUFFER_SIZE, 1, 1);
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
+      processor.onaudioprocess = (event) => {
+        if (
+          !voiceEnabledRef.current ||
+          isMutedRef.current ||
+          !socketRef.current ||
+          !roomIdRef.current
+        ) {
+          return;
+        }
+        const input = event.inputBuffer.getChannelData(0);
+        const downsampled = downsampleBuffer(
+          input,
+          ctx.sampleRate,
+          TARGET_SAMPLE_RATE
+        );
+
+        let sumSq = 0;
+        for (let i = 0; i < downsampled.length; i++) {
+          sumSq += downsampled[i] * downsampled[i];
+        }
+        const rms = Math.sqrt(sumSq / downsampled.length);
+        const now = Date.now();
+        if (rms >= SILENCE_RMS_THRESHOLD) {
+          lastVoiceActiveRef.current = now;
+        } else if (now - lastVoiceActiveRef.current > VOICE_HANGOVER_MS) {
+          return;
+        }
+
+        markSpeaking(playerId);
+        const int16 = float32ToInt16(downsampled);
+        socketRef.current.emit('voice_audio', {
+          roomId: roomIdRef.current,
+          fromPlayerId: playerId,
+          sampleRate: TARGET_SAMPLE_RATE,
+          audio: int16.buffer,
+        });
+      };
+
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+
+      captureSourceRef.current = source;
+      processorRef.current = processor;
+      silentGainRef.current = silentGain;
+
       voiceEnabledRef.current = true;
+      isMutedRef.current = false;
       setVoiceEnabled(true);
       setIsMuted(false);
 
-      if (socketRef.current && roomId) {
+      if (socketRef.current && roomIdRef.current) {
         socketRef.current.emit('voice_state', {
-          roomId,
+          roomId: roomIdRef.current,
           playerId,
           voiceEnabled: true,
           isMuted: false,
         });
       }
-
-      // Deterministic initiator: only call peers where playerId < remoteId
-      const players = room?.players || [];
-      for (const p of players) {
-        if (
-          p.id !== playerId &&
-          (p.voiceEnabled || peerVoiceStates[p.id]?.voiceEnabled) &&
-          playerId < p.id
-        ) {
-          callPeer(p.id);
-        }
-      }
     } catch {
+      cleanupCaptureNodes();
       setVoiceError('Microphone permission denied or unavailable.');
     }
-  }, [callPeer, peerVoiceStates, playerId, room?.players, roomId, socketRef]);
+  }, [cleanupCaptureNodes, ensureAudioContext, markSpeaking, playerId, socketRef]);
 
   const toggleVoice = useCallback(() => {
     if (voiceEnabled) {
@@ -230,16 +315,17 @@ export function useVoiceChat({ socketRef, room, playerId }) {
     for (const track of localStreamRef.current.getAudioTracks()) {
       track.enabled = !nextMuted;
     }
+    isMutedRef.current = nextMuted;
     setIsMuted(nextMuted);
-    if (socketRef.current && roomId) {
+    if (socketRef.current && roomIdRef.current) {
       socketRef.current.emit('voice_state', {
-        roomId,
+        roomId: roomIdRef.current,
         playerId,
         voiceEnabled: true,
         isMuted: nextMuted,
       });
     }
-  }, [isMuted, playerId, roomId, socketRef]);
+  }, [isMuted, playerId, socketRef]);
 
   const toggleMutePeer = useCallback((remoteId) => {
     setLocallyMutedIds((prev) => {
@@ -249,9 +335,12 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       } else {
         next.add(remoteId);
       }
-      const audio = audioElsRef.current.get(remoteId);
-      if (audio) {
-        audio.muted = next.has(remoteId);
+      const gain = peerGainsRef.current.get(remoteId);
+      if (gain && audioCtxRef.current) {
+        gain.gain.setValueAtTime(
+          next.has(remoteId) ? 0 : 1,
+          audioCtxRef.current.currentTime
+        );
       }
       return next;
     });
@@ -265,7 +354,7 @@ export function useVoiceChat({ socketRef, room, playerId }) {
     }
   }, [disableVoice, roomId]);
 
-  // Listen to signaling events
+  // Listen to Socket.IO voice state & audio relay events
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
@@ -276,80 +365,62 @@ export function useVoiceChat({ socketRef, room, playerId }) {
         [remoteId]: { voiceEnabled: enabled, isMuted: muted },
       }));
       if (!enabled) {
-        cleanupPeer(remoteId);
-      } else if (voiceEnabledRef.current && !peersRef.current.has(remoteId)) {
-        if (playerId < remoteId) {
-          callPeer(remoteId);
-        }
+        nextPlayTimeRef.current.delete(remoteId);
       }
     }
 
-    async function onOffer({ fromPlayerId, offer }) {
-      if (!voiceEnabledRef.current || !roomId) return;
-      try {
-        const pc = createPeerConnection(fromPlayerId);
-        await pc.setRemoteDescription(new RTCSessionDescription(offer));
-        await flushPendingIce(fromPlayerId, pc);
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        socket.emit('voice_answer', {
-          roomId,
-          fromPlayerId: playerId,
-          toPlayerId: fromPlayerId,
-          answer,
-        });
-      } catch {
-        // Ignore transient signaling errors
-      }
-    }
-
-    async function onAnswer({ fromPlayerId, answer }) {
-      const pc = peersRef.current.get(fromPlayerId);
-      if (!pc) return;
-      try {
-        await pc.setRemoteDescription(new RTCSessionDescription(answer));
-        await flushPendingIce(fromPlayerId, pc);
-      } catch {
-        // Ignore
-      }
-    }
-
-    async function onIce({ fromPlayerId, candidate }) {
-      if (!candidate) return;
-      const pc = peersRef.current.get(fromPlayerId);
-      if (!pc || !pc.remoteDescription) {
-        const queue = pendingIceRef.current.get(fromPlayerId) || [];
-        queue.push(candidate);
-        pendingIceRef.current.set(fromPlayerId, queue);
+    async function onVoiceAudio({ fromPlayerId, sampleRate, audio }) {
+      if (!voiceEnabledRef.current || !fromPlayerId || fromPlayerId === playerId) {
         return;
       }
+      if (locallyMutedRef.current.has(fromPlayerId)) {
+        return;
+      }
+      const float32 = pcmToFloat32(audio);
+      if (!float32 || float32.length === 0) return;
+
       try {
-        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        const ctx = await ensureAudioContext();
+        let gain = peerGainsRef.current.get(fromPlayerId);
+        if (!gain) {
+          gain = ctx.createGain();
+          gain.gain.value = locallyMutedRef.current.has(fromPlayerId) ? 0 : 1;
+          gain.connect(ctx.destination);
+          peerGainsRef.current.set(fromPlayerId, gain);
+        }
+
+        const rate = sampleRate || TARGET_SAMPLE_RATE;
+        const audioBuffer = ctx.createBuffer(1, float32.length, rate);
+        audioBuffer.getChannelData(0).set(float32);
+
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(gain);
+
+        const now = ctx.currentTime;
+        let startTime = nextPlayTimeRef.current.get(fromPlayerId) || 0;
+        if (startTime < now) {
+          startTime = now + 0.04;
+        } else if (startTime - now > 0.35) {
+          startTime = now + 0.04;
+        }
+        source.start(startTime);
+        nextPlayTimeRef.current.set(fromPlayerId, startTime + audioBuffer.duration);
+
+        markSpeaking(fromPlayerId);
       } catch {
-        // Ignore
+        // Ignore transient audio decode/playback errors
       }
     }
 
     socket.on('voice_peer_state', onPeerState);
-    socket.on('voice_offer', onOffer);
-    socket.on('voice_answer', onAnswer);
-    socket.on('voice_ice_candidate', onIce);
+    socket.on('voice_audio', onVoiceAudio);
 
     return () => {
       socket.off('voice_peer_state', onPeerState);
-      socket.off('voice_offer', onOffer);
-      socket.off('voice_answer', onAnswer);
-      socket.off('voice_ice_candidate', onIce);
+      socket.off('voice_audio', onVoiceAudio);
     };
-  }, [
-    callPeer,
-    cleanupPeer,
-    createPeerConnection,
-    flushPendingIce,
-    playerId,
-    roomId,
-    socketRef,
-  ]);
+  }, [connected, ensureAudioContext, markSpeaking, playerId, roomId, socketRef]);
 
   return {
     voiceEnabled,
@@ -357,6 +428,7 @@ export function useVoiceChat({ socketRef, room, playerId }) {
     voiceError,
     peerVoiceStates,
     locallyMutedIds,
+    speakingIds,
     toggleVoice,
     toggleMuteSelf,
     toggleMutePeer,

@@ -36,7 +36,7 @@ export default function App() {
 
   const socketRef = useRef(null);
   const nameInputRef = useRef(null);
-  const voice = useVoiceChat({ socketRef, room, playerId });
+  const voice = useVoiceChat({ socketRef, connected, room, playerId });
 
   useEffect(() => {
     const socket = io(BACKEND_URL);

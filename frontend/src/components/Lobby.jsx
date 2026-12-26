@@ -132,6 +132,7 @@ export default function Lobby({
             ? { voiceEnabled: voice?.voiceEnabled, isMuted: voice?.isMuted }
             : voice?.peerVoiceStates?.[p.id];
           const isLocallyMuted = voice?.locallyMutedIds?.has(p.id);
+          const isSpeaking = voice?.speakingIds?.has(p.id);
 
           return (
             <li key={p.id} className="player-item">
@@ -152,7 +153,7 @@ export default function Lobby({
               <div className="player-item-right">
                 {peerVoice?.voiceEnabled && (
                   <span className="voice-mini-pill">
-                    {peerVoice.isMuted ? '🔇 Muted' : '🎙️ Live'}
+                    {peerVoice.isMuted ? '🔇 Muted' : isSpeaking ? '🗣️ Speaking' : '🎙️ Live'}
                   </span>
                 )}
                 {!isMe && peerVoice?.voiceEnabled && voice && (

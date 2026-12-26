@@ -199,7 +199,7 @@ export default function PlayingCard({
             <MirroredCourtFigure rank={card.rank} />
           </div>
         ) : isAce ? (
-          <div className="card-inner-frame">
+          <div className="card-inner-frame ace-frame">
             <div className={`ace-art-box ${card.suit === 'spades' ? 'ace-spades' : ''}`}>
               <svg viewBox="0 0 48 48" className="ace-wreath-svg" aria-hidden="true">
                 <circle
@@ -208,9 +208,9 @@ export default function PlayingCard({
                   r="19"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.5"
+                  strokeWidth="1.4"
                   strokeDasharray="3 2.5"
-                  opacity="0.45"
+                  opacity="0.4"
                 />
               </svg>
               <span className="ace-center-suit">{symbol}</span>
@@ -218,7 +218,6 @@ export default function PlayingCard({
           </div>
         ) : (
           <div className="number-card-center">
-            <span className="number-card-rank">{card.rank}</span>
             <span className="number-card-suit">{symbol}</span>
           </div>
         )}
