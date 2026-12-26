@@ -14,6 +14,10 @@ function getOrCreatePlayerId() {
   return created;
 }
 
+const BACKEND_URL =
+  import.meta.env.VITE_BACKEND_URL ||
+  (import.meta.env.DEV ? undefined : 'https://card-game-q3ik.onrender.com');
+
 export default function App() {
   const [playerId] = useState(getOrCreatePlayerId);
   const [playerName, setPlayerName] = useState(
@@ -33,7 +37,7 @@ export default function App() {
   const nameInputRef = useRef(null);
 
   useEffect(() => {
-    const socket = io();
+    const socket = io(BACKEND_URL);
     socketRef.current = socket;
 
     socket.on('connect', () => {
