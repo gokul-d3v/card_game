@@ -1,0 +1,25 @@
+{
+  "name": "kazhutha-kali",
+  "version": "1.0.0",
+  "description": "Multiplayer Kazhutha Kali (Donkey) card game with simple Host & Join rooms",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"node --watch server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.1.1"
+  }
+}
