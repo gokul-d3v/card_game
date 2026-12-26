@@ -2078,3 +2078,90 @@ input[type='text']:focus {
     max-height: 120px;
   }
 }
+
+/* Alignment fixes: center table on page, float feed on the right, single-row fanned hand */
+.table-workspace {
+  position: relative;
+  display: block;
+  padding: 1rem 1.25rem 0.5rem;
+}
+
+.table-stage {
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  align-items: center;
+}
+
+.opponents-top-row,
+.table-hud-bar,
+.table-middle-grid {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.table-middle-grid {
+  justify-content: center;
+}
+
+.felt-table.clean-felt {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.activity-chat-box {
+  position: absolute;
+  top: 50%;
+  right: 1.5rem;
+  transform: translateY(-50%);
+  width: 270px;
+}
+
+.hand-cards {
+  flex-wrap: nowrap;
+  justify-content: center;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 1rem 1.5rem 0.5rem;
+  scrollbar-width: none;
+}
+
+.hand-cards::-webkit-scrollbar {
+  display: none;
+}
+
+.hand-cards .card-wrapper {
+  margin-left: -30px;
+  flex-shrink: 0;
+}
+
+.hand-cards .card-wrapper:first-child {
+  margin-left: 0;
+}
+
+.hand-cards .card-wrapper:hover {
+  transform: translateY(-8px);
+}
+
+@media (max-width: 1360px) {
+  .activity-chat-box {
+    position: static;
+    transform: none;
+    width: 100%;
+    max-width: 760px;
+    margin: 1rem auto 0;
+  }
+
+  .chat-box-messages {
+    max-height: 110px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hand-cards .card-wrapper {
+    margin-left: -36px;
+  }
+}
