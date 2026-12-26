@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
 
 export function useVoiceChat({ socketRef, room, playerId }) {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
@@ -11,6 +14,7 @@ export function useVoiceChat({ socketRef, room, playerId }) {
 
   const localStreamRef = useRef(null);
   const peersRef = useRef(new Map()); // remotePlayerId -> RTCPeerConnection
+  const pendingIceRef = useRef(new Map()); // remotePlayerId -> RTCIceCandidateInit[]
   const audioElsRef = useRef(new Map()); // remotePlayerId -> HTMLAudioElement
   const locallyMutedRef = useRef(locallyMutedIds);
   const voiceEnabledRef = useRef(voiceEnabled);
@@ -26,9 +30,11 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       pc.close();
       peersRef.current.delete(remoteId);
     }
+    pendingIceRef.current.delete(remoteId);
     const audio = audioElsRef.current.get(remoteId);
     if (audio) {
       audio.srcObject = null;
+      audio.remove();
       audioElsRef.current.delete(remoteId);
     }
   }, []);
@@ -47,6 +53,7 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       localStreamRef.current = null;
     }
     cleanupAllPeers();
+    voiceEnabledRef.current = false;
     setVoiceEnabled(false);
     setIsMuted(false);
     if (socketRef.current && roomId) {
@@ -58,6 +65,19 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       });
     }
   }, [cleanupAllPeers, playerId, roomId, socketRef]);
+
+  const flushPendingIce = useCallback(async (remoteId, pc) => {
+    const queue = pendingIceRef.current.get(remoteId);
+    if (!queue || queue.length === 0) return;
+    pendingIceRef.current.delete(remoteId);
+    for (const candidate of queue) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch {
+        // Ignore stale candidates
+      }
+    }
+  }, []);
 
   const createPeerConnection = useCallback(
     (remoteId) => {
@@ -84,12 +104,18 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       pc.ontrack = (event) => {
         let audio = audioElsRef.current.get(remoteId);
         if (!audio) {
-          audio = new Audio();
+          audio = document.createElement('audio');
           audio.autoplay = true;
+          audio.playsInline = true;
+          audio.style.display = 'none';
+          document.body.appendChild(audio);
           audioElsRef.current.set(remoteId, audio);
         }
         audio.srcObject = event.streams[0];
         audio.muted = locallyMutedRef.current.has(remoteId);
+        audio.onloadedmetadata = () => {
+          audio.play().catch(() => {});
+        };
         audio.play().catch(() => {});
       };
 
@@ -102,6 +128,7 @@ export function useVoiceChat({ socketRef, room, playerId }) {
   const callPeer = useCallback(
     async (remoteId) => {
       if (!voiceEnabledRef.current || !socketRef.current || !roomId) return;
+      if (peersRef.current.has(remoteId)) return;
       try {
         const pc = createPeerConnection(remoteId);
         const offer = await pc.createOffer();
@@ -118,6 +145,38 @@ export function useVoiceChat({ socketRef, room, playerId }) {
     },
     [createPeerConnection, playerId, roomId, socketRef]
   );
+
+  // Keep peerVoiceStates synced with room.players (handles late joiners & reconnects)
+  useEffect(() => {
+    if (!room?.players) return;
+    const synced = {};
+    for (const p of room.players) {
+      if (p.id !== playerId) {
+        synced[p.id] = {
+          voiceEnabled: Boolean(p.voiceEnabled),
+          isMuted: Boolean(p.voiceMuted),
+        };
+      }
+    }
+    setPeerVoiceStates((prev) => ({ ...prev, ...synced }));
+
+    // If we are in voice, initiate connections to peers with larger IDs
+    if (voiceEnabledRef.current) {
+      for (const p of room.players) {
+        if (
+          p.id !== playerId &&
+          p.voiceEnabled &&
+          p.connectionStatus === 'connected' &&
+          playerId < p.id &&
+          !peersRef.current.has(p.id)
+        ) {
+          callPeer(p.id);
+        } else if (p.id !== playerId && !p.voiceEnabled && peersRef.current.has(p.id)) {
+          cleanupPeer(p.id);
+        }
+      }
+    }
+  }, [callPeer, cleanupPeer, playerId, room]);
 
   const enableVoice = useCallback(async () => {
     setVoiceError('');
@@ -141,16 +200,21 @@ export function useVoiceChat({ socketRef, room, playerId }) {
         });
       }
 
-      // Connect to peers already in voice
-      for (const [remoteId, state] of Object.entries(peerVoiceStates)) {
-        if (state?.voiceEnabled && remoteId !== playerId) {
-          callPeer(remoteId);
+      // Deterministic initiator: only call peers where playerId < remoteId
+      const players = room?.players || [];
+      for (const p of players) {
+        if (
+          p.id !== playerId &&
+          (p.voiceEnabled || peerVoiceStates[p.id]?.voiceEnabled) &&
+          playerId < p.id
+        ) {
+          callPeer(p.id);
         }
       }
     } catch {
       setVoiceError('Microphone permission denied or unavailable.');
     }
-  }, [callPeer, peerVoiceStates, playerId, roomId, socketRef]);
+  }, [callPeer, peerVoiceStates, playerId, room?.players, roomId, socketRef]);
 
   const toggleVoice = useCallback(() => {
     if (voiceEnabled) {
@@ -214,7 +278,6 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       if (!enabled) {
         cleanupPeer(remoteId);
       } else if (voiceEnabledRef.current && !peersRef.current.has(remoteId)) {
-        // Deterministic initiator avoids glare
         if (playerId < remoteId) {
           callPeer(remoteId);
         }
@@ -226,6 +289,7 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       try {
         const pc = createPeerConnection(fromPlayerId);
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        await flushPendingIce(fromPlayerId, pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         socket.emit('voice_answer', {
@@ -244,14 +308,21 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       if (!pc) return;
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(answer));
+        await flushPendingIce(fromPlayerId, pc);
       } catch {
         // Ignore
       }
     }
 
     async function onIce({ fromPlayerId, candidate }) {
+      if (!candidate) return;
       const pc = peersRef.current.get(fromPlayerId);
-      if (!pc || !candidate) return;
+      if (!pc || !pc.remoteDescription) {
+        const queue = pendingIceRef.current.get(fromPlayerId) || [];
+        queue.push(candidate);
+        pendingIceRef.current.set(fromPlayerId, queue);
+        return;
+      }
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch {
@@ -270,7 +341,15 @@ export function useVoiceChat({ socketRef, room, playerId }) {
       socket.off('voice_answer', onAnswer);
       socket.off('voice_ice_candidate', onIce);
     };
-  }, [callPeer, cleanupPeer, createPeerConnection, playerId, roomId, socketRef]);
+  }, [
+    callPeer,
+    cleanupPeer,
+    createPeerConnection,
+    flushPendingIce,
+    playerId,
+    roomId,
+    socketRef,
+  ]);
 
   return {
     voiceEnabled,

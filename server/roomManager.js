@@ -82,6 +82,8 @@ export class RoomManager {
           name: cleanName,
           socketId,
           connectionStatus: 'connected',
+          voiceEnabled: false,
+          voiceMuted: false,
           disconnectedAt: null,
           reconnectTimer: null,
         },
@@ -146,6 +148,8 @@ export class RoomManager {
       name: cleanName,
       socketId,
       connectionStatus: 'connected',
+      voiceEnabled: false,
+      voiceMuted: false,
       disconnectedAt: null,
       reconnectTimer: null,
     };
@@ -245,6 +249,8 @@ export class RoomManager {
     if (!player) return null;
 
     player.connectionStatus = 'disconnected';
+    player.voiceEnabled = false;
+    player.voiceMuted = false;
     player.disconnectedAt = Date.now();
     player.socketId = null;
 
@@ -398,6 +404,8 @@ export class RoomManager {
         name: p.name,
         isHost: p.id === room.hostId,
         connectionStatus: p.connectionStatus,
+        voiceEnabled: Boolean(p.voiceEnabled),
+        voiceMuted: Boolean(p.voiceMuted),
       })),
       connectedCount: room.players.filter((p) => p.connectionStatus === 'connected').length,
       totalCount: room.players.length,

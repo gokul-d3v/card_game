@@ -189,6 +189,11 @@ io.on('connection', (socket) => {
   socket.on('voice_state', ({ roomId, playerId, voiceEnabled, isMuted } = {}) => {
     const room = roomManager.getRoom(roomId);
     if (!room) return;
+    const sender = room.players.find((p) => p.id === playerId);
+    if (sender) {
+      sender.voiceEnabled = Boolean(voiceEnabled);
+      sender.voiceMuted = Boolean(isMuted);
+    }
     for (const p of room.players) {
       if (p.id !== playerId && p.connectionStatus === 'connected' && p.socketId) {
         io.to(p.socketId).emit('voice_peer_state', {
