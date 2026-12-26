@@ -15,6 +15,7 @@ export default function GameTable({
   error,
 }) {
   const [showRules, setShowRules] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [throwingCardId, setThrowingCardId] = useState(null);
   const [eventFeed, setEventFeed] = useState([]);
@@ -179,22 +180,14 @@ export default function GameTable({
             ♠
           </div>
           <span className="topbar-title">Kazhutha Kali</span>
-          <span className="room-pill">
-            <span className="dot-live" /> Room #{room.id} • Round {game.roundNumber}
+          <span className="room-pill" title={`Room ${room.id} • Round ${game.roundNumber}`}>
+            <span className="dot-live" /> #{room.id} • R{game.roundNumber}
           </span>
         </div>
 
-        <nav className="topbar-nav" aria-label="Game views">
-          <span className="nav-tab active">Table</span>
-          <span className="nav-tab muted">
-            Players ({room.connectedCount}/{room.maxPlayers})
-          </span>
-          <span className="nav-tab muted">Discarded ({game.discardCount})</span>
-        </nav>
-
         <div className="topbar-right">
           {voice && (
-            <>
+            <div className="voice-nav-group">
               <button
                 type="button"
                 className={`btn btn-sm ${
@@ -203,53 +196,84 @@ export default function GameTable({
                 onClick={voice.toggleVoice}
                 title={voice.voiceError || 'Toggle Voice Chat'}
               >
-                {voice.voiceEnabled ? '🎙️ Voice On' : '🎙️ Join Voice'}
+                {voice.voiceEnabled ? '🎙️ On' : '🎙️ Voice'}
               </button>
               {voice.voiceEnabled && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={voice.toggleMuteSelf}
+                  title={voice.isMuted ? 'Unmute Mic' : 'Mute Mic'}
                 >
-                  {voice.isMuted ? '🔇 Unmute' : 'Mute Mic'}
+                  {voice.isMuted ? '🔇' : '🎤'}
                 </button>
               )}
-            </>
+            </div>
           )}
 
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setShowRules(true)}
-          >
-            Rules
-          </button>
-          {confirmLeave ? (
-            <div className="confirm-leave-group">
-              <button
-                type="button"
-                className="btn btn-danger-outline btn-sm"
-                onClick={onLeaveRoom}
-              >
-                Confirm
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setConfirmLeave(false)}
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
+          <div className="nav-menu-wrap">
             <button
               type="button"
-              className="btn btn-danger-outline btn-sm"
-              onClick={handleLeaveClick}
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setShowMenu((v) => !v);
+                setConfirmLeave(false);
+              }}
+              aria-expanded={showMenu}
+              aria-label="Game menu"
             >
-              Leave
+              ☰ Menu
             </button>
-          )}
+
+            {showMenu && (
+              <div className="nav-dropdown" role="menu">
+                <div className="nav-dropdown-stats">
+                  <span>Players: {room.connectedCount}/{room.maxPlayers}</span>
+                  <span>Discarded: {game.discardCount}</span>
+                </div>
+                <button
+                  type="button"
+                  className="nav-dropdown-item"
+                  onClick={() => {
+                    setShowMenu(false);
+                    setShowRules(true);
+                  }}
+                >
+                  Rules
+                </button>
+                {confirmLeave ? (
+                  <div className="nav-dropdown-confirm">
+                    <button
+                      type="button"
+                      className="btn btn-danger-outline btn-sm"
+                      onClick={() => {
+                        setShowMenu(false);
+                        onLeaveRoom();
+                      }}
+                    >
+                      Confirm Leave
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setConfirmLeave(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="nav-dropdown-item danger"
+                    onClick={handleLeaveClick}
+                  >
+                    Leave Room
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           <span className="avatar-circle sm avatar-0" title={me?.name || 'You'}>
             {getAvatarInitials(me?.name)}
           </span>
