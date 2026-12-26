@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import Lobby from './components/Lobby.jsx';
 import GameTable from './components/GameTable.jsx';
+import { useVoiceChat } from './hooks/useVoiceChat.js';
 
 function getOrCreatePlayerId() {
   const existing = sessionStorage.getItem('kazhuta_player_id');
@@ -35,6 +36,7 @@ export default function App() {
 
   const socketRef = useRef(null);
   const nameInputRef = useRef(null);
+  const voice = useVoiceChat({ socketRef, room, playerId });
 
   useEffect(() => {
     const socket = io(BACKEND_URL);
@@ -286,6 +288,7 @@ export default function App() {
             playerId={playerId}
             onStartGame={handleStartGame}
             onLeaveRoom={handleLeaveRoom}
+            voice={voice}
             error={error}
           />
         </div>
@@ -296,6 +299,7 @@ export default function App() {
           onPlayCard={handlePlayCard}
           onReturnToLobby={handleReturnToLobby}
           onLeaveRoom={handleLeaveRoom}
+          voice={voice}
           error={error}
         />
       )}

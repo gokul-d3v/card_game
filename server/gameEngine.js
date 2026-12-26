@@ -207,7 +207,14 @@ export function playCard(gameState, playerId, cardId, playerNamesById = {}) {
       strikerId: playerId,
       collectorId,
       collectedCount: collectedCards.length,
-      message: `STRIKE by ${playerName}! ${collectorName} played the highest ${next.activeSuit} and collects ${collectedCards.length} cards.`,
+      strikeCard: card,
+      struckCards: next.currentRoundCards.map((e) => ({
+        playerId: e.playerId,
+        card: e.card,
+        isStrikeCard: e.card.id === card.id,
+        isCollectorCard: e.playerId === collectorId && e.card.id !== card.id,
+      })),
+      message: `STRIKE by ${playerName} (${card.rank} of ${card.suit})! ${collectorName} collects ${collectedCards.length} cards.`,
     };
 
     return _finalizeRound(next, collectorId, playerNamesById);

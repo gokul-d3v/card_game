@@ -9,6 +9,7 @@ export default function Lobby({
   playerId,
   onStartGame,
   onLeaveRoom,
+  voice,
   error,
 }) {
   const [copiedType, setCopiedType] = useState(null); // 'code' | 'link' | null
@@ -70,6 +71,39 @@ export default function Lobby({
         </div>
       </div>
 
+      {voice && (
+        <div className="voice-toolbar">
+          <div className="voice-toolbar-left">
+            <span className={`voice-badge ${voice.voiceEnabled ? 'on' : ''}`}>
+              {voice.voiceEnabled ? '🎙️ Voice On' : '🎙️ Voice Off'}
+            </span>
+            {voice.voiceError && (
+              <span className="voice-error-text">{voice.voiceError}</span>
+            )}
+          </div>
+          <div className="voice-toolbar-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                voice.voiceEnabled ? 'btn-danger-outline' : 'btn-secondary'
+              }`}
+              onClick={voice.toggleVoice}
+            >
+              {voice.voiceEnabled ? 'Leave Voice' : 'Join Voice'}
+            </button>
+            {voice.voiceEnabled && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={voice.toggleMuteSelf}
+              >
+                {voice.isMuted ? '🔇 Unmute Mic' : '🎙️ Mute Mic'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="capacity-bar-wrap" aria-label="Room capacity">
         <div className="capacity-bar-track">
           <div
@@ -94,6 +128,11 @@ export default function Lobby({
         {room.players.map((p, idx) => {
           const isMe = p.id === playerId;
           const isConnected = p.connectionStatus === 'connected';
+          const peerVoice = isMe
+            ? { voiceEnabled: voice?.voiceEnabled, isMuted: voice?.isMuted }
+            : voice?.peerVoiceStates?.[p.id];
+          const isLocallyMuted = voice?.locallyMutedIds?.has(p.id);
+
           return (
             <li key={p.id} className="player-item">
               <div className="player-identity">
@@ -109,11 +148,33 @@ export default function Lobby({
                 </span>
                 {p.isHost && <span className="badge badge-host">Host</span>}
               </div>
-              <span
-                className={`connection-label ${isConnected ? 'online' : 'offline'}`}
-              >
-                {isConnected ? 'Connected' : 'Reconnecting...'}
-              </span>
+
+              <div className="player-item-right">
+                {peerVoice?.voiceEnabled && (
+                  <span className="voice-mini-pill">
+                    {peerVoice.isMuted ? '🔇 Muted' : '🎙️ Live'}
+                  </span>
+                )}
+                {!isMe && peerVoice?.voiceEnabled && voice && (
+                  <button
+                    type="button"
+                    className="btn-icon-mute"
+                    onClick={() => voice.toggleMutePeer(p.id)}
+                    title={
+                      isLocallyMuted
+                        ? `Unmute ${p.name}`
+                        : `Mute ${p.name} for yourself`
+                    }
+                  >
+                    {isLocallyMuted ? '🔇' : '🔊'}
+                  </button>
+                )}
+                <span
+                  className={`connection-label ${isConnected ? 'online' : 'offline'}`}
+                >
+                  {isConnected ? 'Connected' : 'Reconnecting...'}
+                </span>
+              </div>
             </li>
           );
         })}

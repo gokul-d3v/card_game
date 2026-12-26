@@ -1113,3 +1113,238 @@ input[type='text']:focus {
   .playing-card.compact { width: 56px; height: 82px; }
   .card-center { font-size: 1.45rem; }
 }
+
+/* Card Throwing Animations */
+@keyframes throwFromSelf {
+  0% {
+    opacity: 0;
+    transform: translateY(130px) scale(1.18) rotate(-8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.03) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes throwFromTop {
+  0% {
+    opacity: 0;
+    transform: translateY(-130px) scale(0.82) rotate(10deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(5px) scale(1.03) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes throwFromLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-160px) translateY(-20px) scale(0.82) rotate(-14deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes throwFromRight {
+  0% {
+    opacity: 0;
+    transform: translateX(160px) translateY(-20px) scale(0.82) rotate(14deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes throwOutToTable {
+  0% {
+    transform: translateY(-10px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-115px) scale(0.85) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+.throw-from-self {
+  animation: throwFromSelf 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.throw-from-top {
+  animation: throwFromTop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.throw-from-left {
+  animation: throwFromLeft 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.throw-from-right {
+  animation: throwFromRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.playing-card.throwing-out {
+  animation: throwOutToTable 0.18s ease-in forwards;
+  pointer-events: none;
+}
+
+/* Strike Card Spotlight */
+@keyframes strikeShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px) rotate(-2deg); }
+  45% { transform: translateX(4px) rotate(2deg); }
+  70% { transform: translateX(-2px) rotate(-1deg); }
+}
+
+.strike-spotlight {
+  background: #fff1f2;
+  border: 1.5px solid #fda4af;
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.strike-spotlight-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: 0.86rem;
+  color: #881337;
+}
+
+.strike-pill-tag {
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.strike-cards-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.playing-card.strike-card {
+  border: 2.5px solid #dc2626;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.18), 0 8px 18px rgba(220, 38, 38, 0.22);
+  animation: strikeShake 0.45s ease-in-out;
+}
+
+.strike-badge {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
+}
+
+.played-by-tag.strike {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+/* Voice Chat Controls */
+.voice-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.voice-toolbar-left,
+.voice-toolbar-actions,
+.player-item-right,
+.opp-top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.voice-badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.voice-badge.on {
+  color: var(--royal-blue);
+}
+
+.voice-mini-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: #eff6ff;
+  color: var(--royal-blue);
+  border: 1px solid #bfdbfe;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.btn-icon-mute {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.18rem 0.42rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.btn-icon-mute:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.voice-seat-tag {
+  color: var(--royal-blue);
+  font-weight: 600;
+}
+
+.voice-error-text {
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.voice-error-banner {
+  background: #fef2f2;
+  border-bottom: 1px solid #fecaca;
+  color: #b91c1c;
+  text-align: center;
+  padding: 0.45rem 1rem;
+  font-size: 0.84rem;
+}

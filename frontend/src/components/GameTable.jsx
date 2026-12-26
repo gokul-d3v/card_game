@@ -22,10 +22,12 @@ export default function GameTable({
   onPlayCard,
   onReturnToLobby,
   onLeaveRoom,
+  voice,
   error,
 }) {
   const [showRules, setShowRules] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [throwingCardId, setThrowingCardId] = useState(null);
 
   const game = room.game;
   if (!game) return null;
@@ -52,12 +54,10 @@ export default function GameTable({
     ? playersById[nextTurnPlayerId]?.name
     : null;
 
-  // Map who already played in this round
   const playedCardByPlayer = Object.fromEntries(
     game.currentRoundCards.map((e) => [e.playerId, e.card])
   );
 
-  // Split opponents into top / left / right when <= 3 opponents for the classic table ring
   const useRingLayout = opponents.length <= 3;
   const topOpponents = useRingLayout
     ? opponents.length === 3
@@ -68,6 +68,22 @@ export default function GameTable({
     useRingLayout && opponents.length === 3 ? opponents[0] : null;
   const rightOpponent =
     useRingLayout && opponents.length === 3 ? opponents[2] : null;
+
+  function getThrowOrigin(pid) {
+    if (pid === playerId) return 'self';
+    if (leftOpponent && pid === leftOpponent.id) return 'left';
+    if (rightOpponent && pid === rightOpponent.id) return 'right';
+    return 'top';
+  }
+
+  function handleThrowCard(cardId) {
+    if (throwingCardId) return;
+    setThrowingCardId(cardId);
+    setTimeout(() => {
+      setThrowingCardId(null);
+      onPlayCard(cardId);
+    }, 180);
+  }
 
   function handleLeaveClick() {
     if (game.phase === 'playing' && !confirmLeave) {
@@ -85,6 +101,8 @@ export default function GameTable({
     const isFinished = game.finishedOrder.includes(opp.id);
     const isConnected = opp.connectionStatus === 'connected';
     const playedCard = playedCardByPlayer[opp.id];
+    const peerVoice = voice?.peerVoiceStates?.[opp.id];
+    const isLocallyMuted = voice?.locallyMutedIds?.has(opp.id);
 
     let statusBadge = null;
     if (isFinished) {
@@ -120,9 +138,25 @@ export default function GameTable({
       >
         <div className="opp-top-row">
           {statusBadge || <span className="opp-pill">Waiting</span>}
-          <span className="opp-card-count">
-            {cardCount} {cardCount === 1 ? 'card' : 'cards'}
-          </span>
+          <div className="opp-top-right">
+            {peerVoice?.voiceEnabled && voice && (
+              <button
+                type="button"
+                className="btn-icon-mute"
+                onClick={() => voice.toggleMutePeer(opp.id)}
+                title={
+                  isLocallyMuted
+                    ? `Unmute ${opp.name}`
+                    : `Mute ${opp.name} for yourself`
+                }
+              >
+                {isLocallyMuted ? '🔇' : peerVoice.isMuted ? '🎙️✕' : '🔊'}
+              </button>
+            )}
+            <span className="opp-card-count">
+              {cardCount} {cardCount === 1 ? 'card' : 'cards'}
+            </span>
+          </div>
         </div>
 
         <div className="opp-profile-row">
@@ -138,7 +172,15 @@ export default function GameTable({
             <div className="seat-name">
               {opp.name} {opp.isHost && <span className="badge badge-host">Host</span>}
             </div>
-            <div className="opp-subtitle">{subtitle}</div>
+            <div className="opp-subtitle">
+              {subtitle}
+              {peerVoice?.voiceEnabled && (
+                <span className="voice-seat-tag">
+                  {' '}
+                  • {peerVoice.isMuted ? 'Mic Muted' : 'Voice On'}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -146,6 +188,11 @@ export default function GameTable({
       </div>
     );
   }
+
+  const showStrikeSpotlight =
+    game.lastEvent?.type === 'strike' &&
+    game.lastEvent?.strikeCard &&
+    game.currentRoundCards.length === 0;
 
   return (
     <div className="game-layout">
@@ -169,6 +216,30 @@ export default function GameTable({
         </nav>
 
         <div className="topbar-right">
+          {voice && (
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  voice.voiceEnabled ? 'btn-primary' : 'btn-secondary'
+                }`}
+                onClick={voice.toggleVoice}
+                title={voice.voiceError || 'Toggle Voice Chat'}
+              >
+                {voice.voiceEnabled ? '🎙️ Voice On' : '🎙️ Join Voice'}
+              </button>
+              {voice.voiceEnabled && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={voice.toggleMuteSelf}
+                >
+                  {voice.isMuted ? '🔇 Unmute' : 'Mute Mic'}
+                </button>
+              )}
+            </>
+          )}
+
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -207,6 +278,10 @@ export default function GameTable({
           </span>
         </div>
       </header>
+
+      {voice?.voiceError && (
+        <div className="voice-error-banner">{voice.voiceError}</div>
+      )}
 
       <div className="table-stage">
         <div className="opponents-top-row">
@@ -250,39 +325,80 @@ export default function GameTable({
               )}
             </div>
 
-            <div className="center-pile">
-              {game.currentRoundCards.length === 0 && !isMyTurn && (
-                <div className="empty-pile">
-                  Waiting for {currentTurnName} to lead the round...
+            {showStrikeSpotlight ? (
+              <div className="strike-spotlight">
+                <div className="strike-spotlight-header">
+                  <span className="strike-pill-tag">⚡ STRIKE CARD</span>
+                  <span>
+                    {playersById[game.lastEvent.strikerId]?.name || 'Player'}{' '}
+                    striked!{' '}
+                    <strong>
+                      {playersById[game.lastEvent.collectorId]?.name || 'Player'}
+                    </strong>{' '}
+                    collected {game.lastEvent.collectedCount} cards
+                  </span>
                 </div>
-              )}
-
-              {game.currentRoundCards.map((entry) => (
-                <PlayingCard
-                  key={entry.card.id}
-                  card={entry.card}
-                  compact
-                  playedBy={
-                    entry.playerId === playerId
-                      ? 'You'
-                      : playersById[entry.playerId]?.name || 'Player'
-                  }
-                />
-              ))}
-
-              {isMyTurn && game.phase === 'playing' && (
-                <div className="card-wrapper compact">
-                  <div className="play-slot-placeholder">
-                    <span className="play-slot-plus">+</span>
-                    <span>
-                      Play{' '}
-                      {activeSuitMeta ? activeSuitMeta.symbol : 'Card'}
-                    </span>
+                <div className="strike-cards-row">
+                  {(game.lastEvent.struckCards || []).map((entry) => (
+                    <PlayingCard
+                      key={entry.card.id}
+                      card={entry.card}
+                      compact
+                      isStrikeCard={entry.isStrikeCard}
+                      playedBy={
+                        entry.playerId === playerId
+                          ? 'You'
+                          : playersById[entry.playerId]?.name || 'Player'
+                      }
+                    />
+                  ))}
+                  {isMyTurn && game.phase === 'playing' && (
+                    <div className="card-wrapper compact">
+                      <div className="play-slot-placeholder">
+                        <span className="play-slot-plus">+</span>
+                        <span>Lead</span>
+                      </div>
+                      <span className="played-by-tag you">You</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="center-pile">
+                {game.currentRoundCards.length === 0 && !isMyTurn && (
+                  <div className="empty-pile">
+                    Waiting for {currentTurnName} to lead the round...
                   </div>
-                  <span className="played-by-tag you">You</span>
-                </div>
-              )}
-            </div>
+                )}
+
+                {game.currentRoundCards.map((entry) => (
+                  <PlayingCard
+                    key={entry.card.id}
+                    card={entry.card}
+                    compact
+                    throwFrom={getThrowOrigin(entry.playerId)}
+                    playedBy={
+                      entry.playerId === playerId
+                        ? 'You'
+                        : playersById[entry.playerId]?.name || 'Player'
+                    }
+                  />
+                ))}
+
+                {isMyTurn && game.phase === 'playing' && (
+                  <div className="card-wrapper compact">
+                    <div className="play-slot-placeholder">
+                      <span className="play-slot-plus">+</span>
+                      <span>
+                        Play{' '}
+                        {activeSuitMeta ? activeSuitMeta.symbol : 'Card'}
+                      </span>
+                    </div>
+                    <span className="played-by-tag you">You</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="table-footer-hint">
               {game.lastEvent?.type === 'strike' ? (
@@ -372,7 +488,7 @@ export default function GameTable({
               {isMyTurn
                 ? game.isFirstTurnOfGame
                   ? 'Click the Ace of Spades to start'
-                  : 'Click a highlighted card to play'
+                  : 'Click a highlighted card to throw'
                 : `Waiting for ${currentTurnName}`}
             </span>
           </div>
@@ -386,7 +502,7 @@ export default function GameTable({
               game.myHand.map((card) => {
                 const canPlay = playableSet.has(card.id);
                 const hintTitle = canPlay
-                  ? `Play ${card.rank} of ${card.suit}`
+                  ? `Throw ${card.rank} of ${card.suit}`
                   : !isMyTurn
                     ? 'Wait for your turn'
                     : game.isFirstTurnOfGame
@@ -398,8 +514,9 @@ export default function GameTable({
                     card={card}
                     playable={canPlay}
                     disabled={!canPlay}
+                    throwingOut={throwingCardId === card.id}
                     hintTitle={hintTitle}
-                    onClick={onPlayCard}
+                    onClick={handleThrowCard}
                   />
                 );
               })

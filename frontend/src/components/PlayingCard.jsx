@@ -17,11 +17,23 @@ export default function PlayingCard({
   onClick,
   playedBy,
   hintTitle,
+  throwFrom = '',
+  throwingOut = false,
+  isStrikeCard = false,
 }) {
   const { symbol, color } = getSuitMeta(card.suit);
 
   return (
-    <div className={`card-wrapper ${compact ? 'compact' : ''}`}>
+    <div
+      className={[
+        'card-wrapper',
+        compact ? 'compact' : '',
+        throwFrom ? `throw-from-${throwFrom}` : '',
+        isStrikeCard ? 'strike-card-highlight' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <button
         type="button"
         className={[
@@ -30,6 +42,8 @@ export default function PlayingCard({
           compact ? 'compact' : '',
           playable ? 'playable' : '',
           disabled ? 'disabled' : '',
+          throwingOut ? 'throwing-out' : '',
+          isStrikeCard ? 'strike-card' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -38,6 +52,7 @@ export default function PlayingCard({
         title={hintTitle}
         aria-label={`${card.rank} of ${card.suit}`}
       >
+        {isStrikeCard && <span className="strike-badge">STRIKE</span>}
         <span className="card-corner top-left">
           <span className="card-rank">{card.rank}</span>
           <span className="card-suit-sm">{symbol}</span>
@@ -48,7 +63,15 @@ export default function PlayingCard({
           <span className="card-suit-sm">{symbol}</span>
         </span>
       </button>
-      {playedBy && <span className="played-by-tag">{playedBy}</span>}
+      {playedBy && (
+        <span
+          className={`played-by-tag ${
+            playedBy === 'You' ? 'you' : ''
+          } ${isStrikeCard ? 'strike' : ''}`}
+        >
+          {playedBy}
+        </span>
+      )}
     </div>
   );
 }

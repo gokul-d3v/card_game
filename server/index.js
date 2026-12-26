@@ -185,6 +185,48 @@ io.on('connection', (socket) => {
     }
   });
 
+  // WebRTC Voice Chat Signaling
+  socket.on('voice_state', ({ roomId, playerId, voiceEnabled, isMuted } = {}) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room) return;
+    for (const p of room.players) {
+      if (p.id !== playerId && p.connectionStatus === 'connected' && p.socketId) {
+        io.to(p.socketId).emit('voice_peer_state', {
+          playerId,
+          voiceEnabled: Boolean(voiceEnabled),
+          isMuted: Boolean(isMuted),
+        });
+      }
+    }
+  });
+
+  socket.on('voice_offer', ({ roomId, fromPlayerId, toPlayerId, offer } = {}) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room) return;
+    const target = room.players.find((p) => p.id === toPlayerId);
+    if (target?.connectionStatus === 'connected' && target.socketId) {
+      io.to(target.socketId).emit('voice_offer', { fromPlayerId, offer });
+    }
+  });
+
+  socket.on('voice_answer', ({ roomId, fromPlayerId, toPlayerId, answer } = {}) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room) return;
+    const target = room.players.find((p) => p.id === toPlayerId);
+    if (target?.connectionStatus === 'connected' && target.socketId) {
+      io.to(target.socketId).emit('voice_answer', { fromPlayerId, answer });
+    }
+  });
+
+  socket.on('voice_ice_candidate', ({ roomId, fromPlayerId, toPlayerId, candidate } = {}) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room) return;
+    const target = room.players.find((p) => p.id === toPlayerId);
+    if (target?.connectionStatus === 'connected' && target.socketId) {
+      io.to(target.socketId).emit('voice_ice_candidate', { fromPlayerId, candidate });
+    }
+  });
+
   socket.on('disconnect', () => {
     const res = roomManager.handleDisconnect(socket.id, ({ roomDeleted, room }) => {
       if (!roomDeleted && room) {
