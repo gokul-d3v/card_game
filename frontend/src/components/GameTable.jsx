@@ -18,7 +18,6 @@ export default function GameTable({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [throwingCardId, setThrowingCardId] = useState(null);
   const [eventFeed, setEventFeed] = useState([]);
-  const [showStrikeFlash, setShowStrikeFlash] = useState(false);
   const chatEndRef = useRef(null);
 
   const game = room.game;
@@ -43,16 +42,6 @@ export default function GameTable({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [eventFeed]);
-
-  // Briefly flash the strike card on the table, then clear so cards go to the collector
-  useEffect(() => {
-    if (game?.lastEvent?.type === 'strike' && game?.lastEvent?.strikeCard) {
-      setShowStrikeFlash(true);
-      const timer = setTimeout(() => setShowStrikeFlash(false), 1800);
-      return () => clearTimeout(timer);
-    }
-    setShowStrikeFlash(false);
-  }, [game?.lastEvent]);
 
   if (!game) return null;
 
@@ -181,12 +170,6 @@ export default function GameTable({
       </div>
     );
   }
-
-  const showStrikeSpotlight =
-    showStrikeFlash &&
-    game.lastEvent?.type === 'strike' &&
-    game.lastEvent?.strikeCard &&
-    game.currentRoundCards.length === 0;
 
   return (
     <div className="game-layout">
@@ -323,73 +306,33 @@ export default function GameTable({
             )}
 
             <main className="felt-table clean-felt">
-              {showStrikeSpotlight ? (
-                <div className="strike-spotlight">
-                  <div className="strike-spotlight-header">
-                    <span className="strike-pill-tag">⚡ STRIKE CARD</span>
-                    <span>
-                      {playersById[game.lastEvent.strikerId]?.name || 'Player'}{' '}
-                      striked!{' '}
-                      <strong>
-                        {playersById[game.lastEvent.collectorId]?.name || 'Player'}
-                      </strong>{' '}
-                      collected {game.lastEvent.collectedCount} cards
-                    </span>
-                  </div>
-                  <div className="strike-cards-row">
-                    {(game.lastEvent.struckCards || []).map((entry) => (
-                      <PlayingCard
-                        key={entry.card.id}
-                        card={entry.card}
-                        compact
-                        isStrikeCard={entry.isStrikeCard}
-                        playedBy={
-                          entry.playerId === playerId
-                            ? 'You'
-                            : playersById[entry.playerId]?.name || 'Player'
-                        }
-                      />
-                    ))}
-                    {isMyTurn && game.phase === 'playing' && (
-                      <div className="card-wrapper compact">
-                        <div className="play-slot-placeholder">
-                          <span className="play-slot-plus">+</span>
-                          <span>Lead</span>
-                        </div>
-                        <span className="played-by-tag you">You</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="center-pile">
-                  {game.currentRoundCards.map((entry) => (
-                    <PlayingCard
-                      key={entry.card.id}
-                      card={entry.card}
-                      compact
-                      throwFrom={getThrowOrigin(entry.playerId)}
-                      playedBy={
-                        entry.playerId === playerId
-                          ? 'You'
-                          : playersById[entry.playerId]?.name || 'Player'
-                      }
-                    />
-                  ))}
+              <div className="center-pile">
+                {game.currentRoundCards.map((entry) => (
+                  <PlayingCard
+                    key={entry.card.id}
+                    card={entry.card}
+                    compact
+                    throwFrom={getThrowOrigin(entry.playerId)}
+                    playedBy={
+                      entry.playerId === playerId
+                        ? 'You'
+                        : playersById[entry.playerId]?.name || 'Player'
+                    }
+                  />
+                ))}
 
-                  {isMyTurn && game.phase === 'playing' && (
-                    <div className="card-wrapper compact">
-                      <div className="play-slot-placeholder">
-                        <span className="play-slot-plus">+</span>
-                        <span>
-                          Play {activeSuitMeta ? activeSuitMeta.symbol : 'Card'}
-                        </span>
-                      </div>
-                      <span className="played-by-tag you">You</span>
+                {isMyTurn && game.phase === 'playing' && (
+                  <div className="card-wrapper compact">
+                    <div className="play-slot-placeholder">
+                      <span className="play-slot-plus">+</span>
+                      <span>
+                        Play {activeSuitMeta ? activeSuitMeta.symbol : 'Card'}
+                      </span>
                     </div>
-                  )}
-                </div>
-              )}
+                    <span className="played-by-tag you">You</span>
+                  </div>
+                )}
+              </div>
 
               {error && <div className="error-banner">{error}</div>}
             </main>
