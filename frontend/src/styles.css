@@ -625,7 +625,7 @@ input[type='text']:focus {
 }
 
 .table-stage {
-  max-width: 760px;
+  max-width: 960px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -726,7 +726,7 @@ input[type='text']:focus {
   flex-wrap: wrap;
   gap: 0.65rem;
   width: 100%;
-  max-width: 680px;
+  max-width: 900px;
 }
 
 .hud-suit-pill {
@@ -803,17 +803,17 @@ input[type='text']:focus {
 
 .felt-table.clean-felt {
   width: 100%;
-  max-width: 680px;
-  min-height: 230px;
+  max-width: 900px;
+  min-height: 340px;
   background: radial-gradient(ellipse at 50% 44%, var(--emerald-top) 0%, var(--emerald-mid) 62%, var(--emerald-edge) 100%);
-  border: 8px solid #5a2d12;
-  border-radius: 130px;
-  padding: 1.4rem 2rem;
+  border: 9px solid #5a2d12;
+  border-radius: 170px;
+  padding: 2rem 2.75rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 0.85rem;
+  gap: 1rem;
   box-shadow:
     0 0 0 2px rgba(251, 191, 36, 0.55),
     0 22px 55px rgba(0, 0, 0, 0.75),
@@ -869,13 +869,12 @@ input[type='text']:focus {
 .played-by-tag.you { color: #fcd34d; font-weight: 600; }
 .played-by-tag.strike { color: #fca5a5; font-weight: 700; }
 
-/* Floating Side Activity Chat Box */
+/* Floating Top-Right Activity Chat Box */
 .activity-chat-box {
   position: absolute;
-  top: 50%;
-  right: 1.5rem;
-  transform: translateY(-50%);
-  width: 250px;
+  top: 0.85rem;
+  right: 1.25rem;
+  width: 240px;
   background: rgba(16, 12, 16, 0.88);
   backdrop-filter: blur(14px);
   border: 1px solid rgba(245, 196, 81, 0.3);
@@ -884,6 +883,7 @@ input[type='text']:focus {
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  z-index: 15;
 }
 
 .chat-box-header {
@@ -1306,12 +1306,11 @@ input[type='text']:focus {
 }
 
 /* Responsive Breakpoints */
-@media (max-width: 1320px) {
+@media (max-width: 1420px) {
   .activity-chat-box {
     position: static;
-    transform: none;
     width: 100%;
-    max-width: 680px;
+    max-width: 900px;
     margin: 0.85rem auto 0;
   }
 
