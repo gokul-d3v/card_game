@@ -1465,3 +1465,73 @@ input[type='text']:focus {
     font-size: 1.35rem;
   }
 }
+
+/* Classic Mirrored Court Figures & Bold Number Card Center */
+.court-frame {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.court-figure-svg {
+  width: 52px;
+  height: 82px;
+}
+
+.number-card-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  gap: 0.12rem;
+  pointer-events: none;
+}
+
+.number-card-rank {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.number-card-suit {
+  font-size: 1.55rem;
+}
+
+/* Fanned overlapping hand */
+.hand-cards {
+  gap: 0;
+  padding: 0.5rem 1rem 0.25rem;
+}
+
+.hand-cards .card-wrapper {
+  margin-left: -14px;
+  transition: transform 0.16s ease, z-index 0.16s ease;
+}
+
+.hand-cards .card-wrapper:first-child {
+  margin-left: 0;
+}
+
+.hand-cards .card-wrapper:hover {
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .court-figure-svg {
+    width: 40px;
+    height: 64px;
+  }
+
+  .number-card-rank {
+    font-size: 1.3rem;
+  }
+
+  .number-card-suit {
+    font-size: 1.25rem;
+  }
+
+  .hand-cards .card-wrapper {
+    margin-left: -18px;
+  }
+}
