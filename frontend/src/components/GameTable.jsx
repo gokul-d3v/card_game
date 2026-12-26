@@ -472,13 +472,16 @@ export default function GameTable({
             </span>
           </div>
 
-          <div className="hand-cards">
+          <div className="hand-cards arch-hand">
             {game.myHand.length === 0 ? (
               <p className="safe-hand-msg">
                 You shed all your cards — you are safe!
               </p>
             ) : (
-              game.myHand.map((card) => {
+              game.myHand.map((card, idx) => {
+                const total = game.myHand.length;
+                const t = total > 1 ? (idx / (total - 1)) * 2 - 1 : 0;
+                const archY = Math.round(t * t * 26);
                 const canPlay = playableSet.has(card.id);
                 const hintTitle = canPlay
                   ? `Throw ${card.rank} of ${card.suit}`
@@ -488,15 +491,20 @@ export default function GameTable({
                       ? 'Start Round 1 with Ace of Spades'
                       : `Must follow ${game.activeSuit}`;
                 return (
-                  <PlayingCard
+                  <div
                     key={card.id}
-                    card={card}
-                    playable={canPlay}
-                    disabled={!canPlay}
-                    throwingOut={throwingCardId === card.id}
-                    hintTitle={hintTitle}
-                    onClick={handleThrowCard}
-                  />
+                    className="arch-card-slot"
+                    style={{ '--arch-y': `${archY}px` }}
+                  >
+                    <PlayingCard
+                      card={card}
+                      playable={canPlay}
+                      disabled={!canPlay}
+                      throwingOut={throwingCardId === card.id}
+                      hintTitle={hintTitle}
+                      onClick={handleThrowCard}
+                    />
+                  </div>
                 );
               })
             )}
