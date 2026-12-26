@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PlayingCard, { getSuitMeta } from './PlayingCard.jsx';
 
 function getAvatarInitials(name) {
@@ -18,6 +18,8 @@ export default function GameTable({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [throwingCardId, setThrowingCardId] = useState(null);
   const [eventFeed, setEventFeed] = useState([]);
+  const [showStrikeFlash, setShowStrikeFlash] = useState(false);
+  const chatEndRef = useRef(null);
 
   const game = room.game;
 
@@ -34,8 +36,22 @@ export default function GameTable({
           type: game.lastEvent.type || 'info',
         },
       ];
-      return next.slice(-8);
+      return next.slice(-10);
     });
+  }, [game?.lastEvent]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [eventFeed]);
+
+  // Briefly flash the strike card on the table, then clear so cards go to the collector
+  useEffect(() => {
+    if (game?.lastEvent?.type === 'strike' && game?.lastEvent?.strikeCard) {
+      setShowStrikeFlash(true);
+      const timer = setTimeout(() => setShowStrikeFlash(false), 1800);
+      return () => clearTimeout(timer);
+    }
+    setShowStrikeFlash(false);
   }, [game?.lastEvent]);
 
   if (!game) return null;
@@ -167,6 +183,7 @@ export default function GameTable({
   }
 
   const showStrikeSpotlight =
+    showStrikeFlash &&
     game.lastEvent?.type === 'strike' &&
     game.lastEvent?.strikeCard &&
     game.currentRoundCards.length === 0;
@@ -385,15 +402,15 @@ export default function GameTable({
           </div>
         </div>
 
-        {/* Dedicated Side Activity Chat Box (off the table) */}
-        <aside className="activity-chat-box" aria-label="Game activity log">
+        {/* Live Floating Chat Feed (no box background) */}
+        <aside className="activity-chat-box live-feed" aria-label="Live game feed">
           <div className="chat-box-header">
             <span className="chat-dot" />
-            <span>Table Feed</span>
+            <span>Live Feed</span>
           </div>
           <div className="chat-box-messages">
             {eventFeed.length === 0 ? (
-              <div className="chat-msg muted">Game activity will appear here.</div>
+              <div className="chat-msg muted">Waiting for first play...</div>
             ) : (
               eventFeed.map((item) => (
                 <div
@@ -404,6 +421,7 @@ export default function GameTable({
                 </div>
               ))
             )}
+            <div ref={chatEndRef} />
           </div>
         </aside>
       </div>
