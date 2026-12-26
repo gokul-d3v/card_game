@@ -1410,3 +1410,230 @@ input[type='text']:focus {
 .my-hand-pill.my-turn-blink {
   animation: turnSeatBlink 1.3s ease-in-out infinite;
 }
+
+/* =========================================================
+   Full Tablet (<= 1024px) & Mobile (<= 640px) Responsiveness
+   ========================================================= */
+@media (max-width: 1024px) {
+  .table-workspace {
+    padding: 0.75rem 1rem 0.25rem;
+  }
+
+  .felt-table.clean-felt {
+    min-height: 260px;
+    border-radius: 100px;
+    border-width: 7px;
+    padding: 1.4rem 1.5rem;
+  }
+
+  .hand-cards.arch-hand {
+    justify-content: safe center;
+    overflow-x: auto;
+    max-width: 100%;
+    padding: 0.85rem 1.25rem 1.75rem;
+    scrollbar-width: none;
+  }
+
+  .hand-cards.arch-hand::-webkit-scrollbar {
+    display: none;
+  }
+
+  .playing-card.art-card {
+    width: 74px;
+    height: 108px;
+  }
+
+  .arch-card-slot {
+    flex-shrink: 0;
+    margin-left: -26px;
+  }
+}
+
+@media (max-width: 768px) {
+  .game-topbar {
+    flex-wrap: wrap;
+    padding: 0.55rem 0.9rem;
+    gap: 0.5rem;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .topbar-title {
+    font-size: 1rem;
+  }
+
+  .room-pill {
+    font-size: 0.74rem;
+    padding: 0.22rem 0.6rem;
+  }
+
+  .table-middle-grid {
+    gap: 0.65rem;
+  }
+
+  .side-seat {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .home-container {
+    padding: 1.25rem 0.85rem;
+  }
+
+  .brand-header h1 {
+    font-size: 2rem;
+  }
+
+  .panel {
+    padding: 1.1rem;
+    border-radius: 14px;
+  }
+
+  .room-code {
+    font-size: 1.55rem;
+    letter-spacing: 0.14em;
+  }
+
+  .lobby-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .lobby-actions .btn {
+    width: 100%;
+  }
+
+  .game-topbar .btn-sm {
+    padding: 0.34rem 0.62rem;
+    font-size: 0.75rem;
+  }
+
+  .table-workspace {
+    padding: 0.5rem 0.65rem 0.2rem;
+  }
+
+  .opponents-top-row {
+    gap: 0.45rem;
+  }
+
+  .opponent-seat.minimal-seat {
+    min-width: 0;
+    flex: 1 1 calc(50% - 0.45rem);
+    max-width: 210px;
+    padding: 0.4rem 0.65rem;
+    gap: 0.5rem;
+  }
+
+  .opponent-seat.minimal-seat .avatar-circle {
+    width: 26px;
+    height: 26px;
+    font-size: 0.64rem;
+  }
+
+  .seat-name {
+    font-size: 0.8rem;
+  }
+
+  .minimal-seat-sub {
+    font-size: 0.68rem;
+  }
+
+  .felt-table.clean-felt {
+    min-height: 175px;
+    border-radius: 40px;
+    border-width: 5px;
+    padding: 0.9rem 0.75rem;
+  }
+
+  .center-pile {
+    gap: 0.5rem;
+    min-height: 86px;
+  }
+
+  .playing-card.compact,
+  .play-slot-placeholder {
+    width: 54px;
+    height: 78px;
+  }
+
+  .playing-card.compact .card-rank {
+    font-size: 0.8rem;
+  }
+
+  .playing-card.compact .card-center {
+    font-size: 1.4rem;
+  }
+
+  .activity-chat-box.live-feed {
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+
+  .activity-chat-box.live-feed .chat-box-messages {
+    max-height: 78px;
+  }
+
+  .my-hand-section {
+    padding: 0.35rem 0.5rem 1.4rem;
+  }
+
+  .my-hand-pill {
+    font-size: 0.76rem;
+    padding: 0.32rem 0.85rem;
+  }
+
+  .hand-cards.arch-hand {
+    padding: 0.65rem 0.75rem 1.25rem;
+  }
+
+  .playing-card.art-card {
+    width: 58px;
+    height: 86px;
+  }
+
+  .playing-card.art-card .card-rank {
+    font-size: 0.82rem;
+  }
+
+  .playing-card.art-card .card-suit-sm {
+    font-size: 0.68rem;
+  }
+
+  .card-inner-frame {
+    width: 36px;
+    height: 54px;
+  }
+
+  .court-figure-svg {
+    width: 34px;
+    height: 52px;
+  }
+
+  .number-card-rank {
+    font-size: 1.15rem;
+  }
+
+  .number-card-suit {
+    font-size: 1.05rem;
+  }
+
+  .ace-center-suit {
+    font-size: 1.3rem;
+  }
+
+  .arch-card-slot {
+    transform: translateY(calc(var(--arch-y, 0px) * 0.55));
+    margin-left: -20px;
+  }
+
+  .arch-card-slot:hover {
+    transform: translateY(calc(var(--arch-y, 0px) * 0.55 - 10px));
+  }
+}
