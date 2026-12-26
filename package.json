@@ -4,8 +4,8 @@
   "description": "Multiplayer Kazhutha Kali (Donkey) card game with simple Host & Join rooms",
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"node --watch server/index.js\" \"vite\"",
-    "build": "vite build",
+    "dev": "concurrently \"node --watch server/index.js\" \"vite frontend\"",
+    "build": "vite build frontend",
     "start": "node server/index.js",
     "test": "vitest run"
   },

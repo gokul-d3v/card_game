@@ -8,7 +8,7 @@ import { RoomManager } from './roomManager.js';
 import { createGameState, playCard, serializeGameState } from './gameEngine.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const distDir = join(__dirname, '..', 'dist');
+const distDir = join(__dirname, '..', 'frontend', 'dist');
 
 const PORT = Number(process.env.PORT) || 3001;
 
