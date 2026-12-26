@@ -236,6 +236,10 @@ export function playCard(gameState, playerId, cardId, playerNamesById = {}) {
     next.lastEvent = {
       type: 'round_complete',
       winnerId,
+      roundCards: next.currentRoundCards.map((e) => ({
+        playerId: e.playerId,
+        card: e.card,
+      })),
       message: `${winnerName} played the highest ${next.activeSuit} (${highestEntry.card.rank}) and leads the next round.`,
     };
 

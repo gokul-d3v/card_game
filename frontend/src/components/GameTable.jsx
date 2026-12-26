@@ -19,12 +19,14 @@ export default function GameTable({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [throwingCardId, setThrowingCardId] = useState(null);
   const [eventFeed, setEventFeed] = useState([]);
+  const [revealRoundCards, setRevealRoundCards] = useState(null);
   const chatEndRef = useRef(null);
 
   const game = room.game;
 
   useEffect(() => {
-    const msg = game?.lastEvent?.message;
+    const ev = game?.lastEvent;
+    const msg = ev?.message;
     if (!msg) return;
     setEventFeed((prev) => {
       if (prev.length > 0 && prev[prev.length - 1].text === msg) return prev;
@@ -33,11 +35,27 @@ export default function GameTable({
         {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           text: msg,
-          type: game.lastEvent.type || 'info',
+          type: ev.type || 'info',
         },
       ];
       return next.slice(-10);
     });
+
+    // Briefly show the completed round or strike cards on the table (~2.2s),
+    // then automatically clear so cards go to the collector / discard pile.
+    if (ev.type === 'strike' && ev.struckCards?.length) {
+      setRevealRoundCards({ type: 'strike', cards: ev.struckCards });
+      const timer = setTimeout(() => setRevealRoundCards(null), 2200);
+      return () => clearTimeout(timer);
+    }
+    if (ev.type === 'round_complete' && ev.roundCards?.length) {
+      setRevealRoundCards({ type: 'round_complete', cards: ev.roundCards });
+      const timer = setTimeout(() => setRevealRoundCards(null), 2000);
+      return () => clearTimeout(timer);
+    }
+    if (ev.type === 'card_played') {
+      setRevealRoundCards(null);
+    }
   }, [game?.lastEvent]);
 
   useEffect(() => {
@@ -299,19 +317,35 @@ export default function GameTable({
 
             <main className="felt-table clean-felt">
               <div className="center-pile">
-                {game.currentRoundCards.map((entry) => (
-                  <PlayingCard
-                    key={entry.card.id}
-                    card={entry.card}
-                    compact
-                    throwFrom={getThrowOrigin(entry.playerId)}
-                    playedBy={
-                      entry.playerId === playerId
-                        ? 'You'
-                        : playersById[entry.playerId]?.name || 'Player'
-                    }
-                  />
-                ))}
+                {game.currentRoundCards.length > 0 ? (
+                  game.currentRoundCards.map((entry) => (
+                    <PlayingCard
+                      key={entry.card.id}
+                      card={entry.card}
+                      compact
+                      throwFrom={getThrowOrigin(entry.playerId)}
+                      playedBy={
+                        entry.playerId === playerId
+                          ? 'You'
+                          : playersById[entry.playerId]?.name || 'Player'
+                      }
+                    />
+                  ))
+                ) : revealRoundCards ? (
+                  revealRoundCards.cards.map((entry) => (
+                    <PlayingCard
+                      key={entry.card.id}
+                      card={entry.card}
+                      compact
+                      isStrikeCard={Boolean(entry.isStrikeCard)}
+                      playedBy={
+                        entry.playerId === playerId
+                          ? 'You'
+                          : playersById[entry.playerId]?.name || 'Player'
+                      }
+                    />
+                  ))
+                ) : null}
 
                 {isMyTurn && game.phase === 'playing' && (
                   <div className="card-wrapper compact">
