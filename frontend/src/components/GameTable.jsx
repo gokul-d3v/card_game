@@ -266,38 +266,6 @@ export default function GameTable({
             {topOpponents.map((opp, idx) => renderOpponentCard(opp, idx))}
           </div>
 
-          {/* Sleek Suit & Turn HUD positioned cleanly outside the felt table */}
-          <div className="table-hud-bar">
-            {activeSuitMeta ? (
-              <div className={`hud-suit-pill ${activeSuitMeta.color}`}>
-                <span className="hud-suit-sym">{activeSuitMeta.symbol}</span>
-                <span>Suit: {activeSuitMeta.label}</span>
-              </div>
-            ) : (
-              <div className="hud-suit-pill neutral">
-                {game.isFirstTurnOfGame
-                  ? '♠ Ace of Spades Starts'
-                  : 'Leader chooses suit'}
-              </div>
-            )}
-
-            {game.phase === 'playing' && (
-              <div className="hud-turn-group">
-                <div className={`hud-turn-pill ${isMyTurn ? 'my-turn' : ''}`}>
-                  <span className="hud-turn-dot" />
-                  <span>
-                    {isMyTurn ? 'Your Turn' : `${currentTurnName}'s Turn`}
-                  </span>
-                </div>
-                {nextTurnName && (
-                  <div className="hud-next-pill">
-                    Next → {nextTurnPlayerId === playerId ? 'You' : nextTurnName}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
           <div className="table-middle-grid">
             {leftOpponent && (
               <div className="side-seat left">
@@ -415,21 +383,13 @@ export default function GameTable({
         </section>
       ) : (
         <section className="my-hand-section">
-          <div className="my-hand-pill">
+          <div className={`my-hand-pill ${isMyTurn ? 'my-turn-blink' : ''}`}>
             <span className={`dot-live ${isMyTurn ? 'active' : ''}`} />
             <strong>You</strong>
             <span className="pill-divider">|</span>
             <span className="hand-count-blue">
               {game.myHand.length}{' '}
               {game.myHand.length === 1 ? 'card' : 'cards'} remaining
-            </span>
-            <span className="pill-divider">|</span>
-            <span className="hand-hint-text">
-              {isMyTurn
-                ? game.isFirstTurnOfGame
-                  ? 'Click the Ace of Spades to start'
-                  : 'Click a highlighted card to throw'
-                : `Waiting for ${currentTurnName}`}
             </span>
           </div>
 

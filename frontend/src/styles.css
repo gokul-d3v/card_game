@@ -1388,3 +1388,25 @@ input[type='text']:focus {
   background: rgba(153, 27, 27, 0.72);
   border-left-color: #fca5a5;
 }
+
+/* Active Player Blinking Background Indication */
+@keyframes turnSeatBlink {
+  0%, 100% {
+    background: rgba(16, 13, 20, 0.9);
+    border-color: rgba(245, 196, 81, 0.45);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+  }
+  50% {
+    background: rgba(245, 158, 11, 0.28);
+    border-color: #fde68a;
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.55);
+  }
+}
+
+.opponent-seat.minimal-seat.active-turn {
+  animation: turnSeatBlink 1.3s ease-in-out infinite;
+}
+
+.my-hand-pill.my-turn-blink {
+  animation: turnSeatBlink 1.3s ease-in-out infinite;
+}
