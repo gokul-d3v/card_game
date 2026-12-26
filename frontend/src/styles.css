@@ -1348,3 +1348,120 @@ input[type='text']:focus {
   padding: 0.45rem 1rem;
   font-size: 0.84rem;
 }
+
+/* Playing Card Illustrated Art & Pip Layouts */
+.playing-card.art-card {
+  width: 86px;
+  height: 124px;
+  background: linear-gradient(170deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.card-inner-frame {
+  position: relative;
+  width: 54px;
+  height: 84px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 7px;
+  background: rgba(248, 250, 252, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.playing-card.red .card-inner-frame {
+  border-color: rgba(220, 38, 38, 0.16);
+  background: rgba(254, 242, 242, 0.35);
+}
+
+.pip-field {
+  position: relative;
+}
+
+.card-pip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.card-pip.flipped {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
+
+.court-art-box,
+.ace-art-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.court-art-box.king {
+  background: radial-gradient(circle at center, rgba(245, 158, 11, 0.14), transparent 72%);
+}
+
+.court-art-box.queen {
+  background: radial-gradient(circle at center, rgba(139, 92, 246, 0.12), transparent 72%);
+}
+
+.court-art-box.jack {
+  background: radial-gradient(circle at center, rgba(37, 99, 235, 0.12), transparent 72%);
+}
+
+.court-svg {
+  width: 36px;
+  height: 36px;
+}
+
+.court-suit-badge {
+  font-size: 0.85rem;
+  line-height: 1;
+  margin-top: -2px;
+}
+
+.ace-wreath-svg {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+}
+
+.ace-center-suit {
+  font-size: 1.75rem;
+  line-height: 1;
+  position: relative;
+}
+
+.ace-art-box.ace-spades .ace-center-suit {
+  font-size: 1.95rem;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18));
+}
+
+@media (max-width: 640px) {
+  .playing-card.art-card {
+    width: 68px;
+    height: 98px;
+  }
+
+  .card-inner-frame {
+    width: 42px;
+    height: 66px;
+  }
+
+  .card-pip {
+    font-size: 0.56rem;
+  }
+
+  .court-svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .ace-center-suit {
+    font-size: 1.35rem;
+  }
+}
