@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const TARGET_SAMPLE_RATE = 16000;
-const CAPTURE_BUFFER_SIZE = 4096;
-const SILENCE_RMS_THRESHOLD = 0.004;
-const VOICE_HANGOVER_MS = 350;
+const TARGET_SAMPLE_RATE = 24000;
+const CAPTURE_BUFFER_SIZE = 2048;
+const SILENCE_RMS_THRESHOLD = 0.0025;
+const VOICE_HANGOVER_MS = 500;
 
 /**
  * Downsamples a Float32Array audio buffer from `inputRate` to `outputRate`
- * using linear interpolation.
+ * using anti-aliased box averaging over each output window.
  */
 function downsampleBuffer(buffer, inputRate, outputRate) {
-  if (inputRate === outputRate) return buffer;
+  if (inputRate <= outputRate) return buffer;
   const ratio = inputRate / outputRate;
   const newLength = Math.max(1, Math.round(buffer.length / ratio));
   const result = new Float32Array(newLength);
+
+  let offsetBuffer = 0;
   for (let i = 0; i < newLength; i++) {
-    const pos = i * ratio;
-    const idx = Math.floor(pos);
-    const frac = pos - idx;
-    const s0 = buffer[idx] ?? 0;
-    const s1 = buffer[Math.min(idx + 1, buffer.length - 1)] ?? s0;
-    result[i] = s0 + (s1 - s0) * frac;
+    const nextOffsetBuffer = Math.min(
+      buffer.length,
+      Math.round((i + 1) * ratio)
+    );
+    let accum = 0;
+    let count = 0;
+    for (let j = offsetBuffer; j < nextOffsetBuffer; j++) {
+      accum += buffer[j];
+      count++;
+    }
+    result[i] = count > 0 ? accum / count : buffer[offsetBuffer] ?? 0;
+    offsetBuffer = nextOffsetBuffer;
   }
   return result;
 }
@@ -63,6 +71,23 @@ function pcmToFloat32(rawAudio) {
   return float32;
 }
 
+/**
+ * Applies a short edge fade (anti-click) on utterance start/end if needed.
+ */
+function applyEdgeFade(samples, fadeIn, fadeOut) {
+  const fadeLen = Math.min(64, Math.floor(samples.length / 4));
+  if (fadeIn) {
+    for (let i = 0; i < fadeLen; i++) {
+      samples[i] *= i / fadeLen;
+    }
+  }
+  if (fadeOut) {
+    for (let i = 0; i < fadeLen; i++) {
+      samples[samples.length - 1 - i] *= i / fadeLen;
+    }
+  }
+}
+
 export function useVoiceChat({ socketRef, connected, room, playerId }) {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -74,13 +99,17 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
   const localStreamRef = useRef(null);
   const audioCtxRef = useRef(null);
   const captureSourceRef = useRef(null);
+  const captureFilterRef = useRef(null);
+  const captureCompressorRef = useRef(null);
   const processorRef = useRef(null);
   const silentGainRef = useRef(null);
+  const masterCompressorRef = useRef(null);
 
   const peerGainsRef = useRef(new Map()); // remoteId -> GainNode
   const nextPlayTimeRef = useRef(new Map()); // remoteId -> number (AudioContext time)
   const speakingTimersRef = useRef(new Map()); // playerId -> timeoutId
   const lastVoiceActiveRef = useRef(0);
+  const wasTransmittingRef = useRef(false);
 
   const locallyMutedRef = useRef(locallyMutedIds);
   const voiceEnabledRef = useRef(voiceEnabled);
@@ -120,8 +149,18 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
     let ctx = audioCtxRef.current;
     if (!ctx || ctx.state === 'closed') {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      ctx = new AudioCtx();
+      ctx = new AudioCtx({ latencyHint: 'interactive' });
       audioCtxRef.current = ctx;
+
+      // Master dynamics compressor so multiple overlapping voices stay smooth
+      const masterComp = ctx.createDynamicsCompressor();
+      masterComp.threshold.setValueAtTime(-16, ctx.currentTime);
+      masterComp.knee.setValueAtTime(12, ctx.currentTime);
+      masterComp.ratio.setValueAtTime(4, ctx.currentTime);
+      masterComp.attack.setValueAtTime(0.004, ctx.currentTime);
+      masterComp.release.setValueAtTime(0.15, ctx.currentTime);
+      masterComp.connect(ctx.destination);
+      masterCompressorRef.current = masterComp;
     }
     if (ctx.state === 'suspended') {
       await ctx.resume();
@@ -134,6 +173,14 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
       processorRef.current.onaudioprocess = null;
       processorRef.current.disconnect();
       processorRef.current = null;
+    }
+    if (captureCompressorRef.current) {
+      captureCompressorRef.current.disconnect();
+      captureCompressorRef.current = null;
+    }
+    if (captureFilterRef.current) {
+      captureFilterRef.current.disconnect();
+      captureFilterRef.current = null;
     }
     if (captureSourceRef.current) {
       captureSourceRef.current.disconnect();
@@ -149,6 +196,7 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
       }
       localStreamRef.current = null;
     }
+    wasTransmittingRef.current = false;
   }, []);
 
   const cleanupPlayback = useCallback(() => {
@@ -157,6 +205,11 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
     }
     peerGainsRef.current.clear();
     nextPlayTimeRef.current.clear();
+
+    if (masterCompressorRef.current) {
+      masterCompressorRef.current.disconnect();
+      masterCompressorRef.current = null;
+    }
 
     for (const timer of speakingTimersRef.current.values()) {
       clearTimeout(timer);
@@ -227,11 +280,27 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          channelCount: 1,
         },
       });
       localStreamRef.current = stream;
 
       const source = ctx.createMediaStreamSource(stream);
+
+      // High-pass filter at 85Hz removes low-frequency room hum & mic thumps
+      const highPass = ctx.createBiquadFilter();
+      highPass.type = 'highpass';
+      highPass.frequency.setValueAtTime(85, ctx.currentTime);
+      highPass.Q.setValueAtTime(0.7, ctx.currentTime);
+
+      // Gentle voice compressor keeps speech clear & consistent
+      const micComp = ctx.createDynamicsCompressor();
+      micComp.threshold.setValueAtTime(-24, ctx.currentTime);
+      micComp.knee.setValueAtTime(14, ctx.currentTime);
+      micComp.ratio.setValueAtTime(3.5, ctx.currentTime);
+      micComp.attack.setValueAtTime(0.005, ctx.currentTime);
+      micComp.release.setValueAtTime(0.12, ctx.currentTime);
+
       const processor = ctx.createScriptProcessor(CAPTURE_BUFFER_SIZE, 1, 1);
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
@@ -243,6 +312,7 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
           !socketRef.current ||
           !roomIdRef.current
         ) {
+          wasTransmittingRef.current = false;
           return;
         }
         const input = event.inputBuffer.getChannelData(0);
@@ -261,7 +331,14 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
         if (rms >= SILENCE_RMS_THRESHOLD) {
           lastVoiceActiveRef.current = now;
         } else if (now - lastVoiceActiveRef.current > VOICE_HANGOVER_MS) {
+          wasTransmittingRef.current = false;
           return;
+        }
+
+        const isNewUtterance = !wasTransmittingRef.current;
+        wasTransmittingRef.current = true;
+        if (isNewUtterance) {
+          applyEdgeFade(downsampled, true, false);
         }
 
         markSpeaking(playerId);
@@ -274,11 +351,15 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
         });
       };
 
-      source.connect(processor);
+      source.connect(highPass);
+      highPass.connect(micComp);
+      micComp.connect(processor);
       processor.connect(silentGain);
       silentGain.connect(ctx.destination);
 
       captureSourceRef.current = source;
+      captureFilterRef.current = highPass;
+      captureCompressorRef.current = micComp;
       processorRef.current = processor;
       silentGainRef.current = silentGain;
 
@@ -385,7 +466,7 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
         if (!gain) {
           gain = ctx.createGain();
           gain.gain.value = locallyMutedRef.current.has(fromPlayerId) ? 0 : 1;
-          gain.connect(ctx.destination);
+          gain.connect(masterCompressorRef.current || ctx.destination);
           peerGainsRef.current.set(fromPlayerId, gain);
         }
 
@@ -399,11 +480,18 @@ export function useVoiceChat({ socketRef, connected, room, playerId }) {
 
         const now = ctx.currentTime;
         let startTime = nextPlayTimeRef.current.get(fromPlayerId) || 0;
-        if (startTime < now) {
-          startTime = now + 0.04;
-        } else if (startTime - now > 0.35) {
-          startTime = now + 0.04;
+
+        if (startTime === 0 || now - startTime > 0.25) {
+          // Fresh utterance: give a 60ms jitter cushion for smooth playback
+          startTime = now + 0.06;
+        } else if (startTime < now) {
+          // Minor network jitter: catch up smoothly without a big gap
+          startTime = now + 0.008;
+        } else if (startTime - now > 0.45) {
+          // Cap max buffered latency drift
+          startTime = now + 0.06;
         }
+
         source.start(startTime);
         nextPlayTimeRef.current.set(fromPlayerId, startTime + audioBuffer.duration);
 

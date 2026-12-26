@@ -112,7 +112,18 @@ export default function GameTable({
   const isHost = room.hostId === playerId;
   const playersById = Object.fromEntries(room.players.map((p) => [p.id, p]));
   const me = playersById[playerId];
-  const opponents = room.players.filter((p) => p.id !== playerId);
+  const canonicalOrder = game.playerOrder || room.players.map((p) => p.id);
+  const myOrderIdx = canonicalOrder.indexOf(playerId);
+  const rotatedOpponentIds =
+    myOrderIdx === -1
+      ? canonicalOrder.filter((id) => id !== playerId)
+      : [
+          ...canonicalOrder.slice(myOrderIdx + 1),
+          ...canonicalOrder.slice(0, myOrderIdx),
+        ];
+  const opponents = rotatedOpponentIds
+    .map((id) => playersById[id])
+    .filter(Boolean);
   const isMyTurn =
     game.phase === 'playing' && game.currentTurnPlayerId === playerId;
   const playableSet = new Set(game.playableCardIds || []);
@@ -167,7 +178,7 @@ export default function GameTable({
     onLeaveRoom();
   }
 
-  function renderOpponentCard(opp, idx) {
+  function renderOpponentCard(opp) {
     const cardCount = game.handCounts[opp.id] ?? 0;
     const isTurn = game.currentTurnPlayerId === opp.id;
     const isUpNext = !isTurn && opp.id === nextTurnPlayerId;
@@ -176,6 +187,7 @@ export default function GameTable({
     const peerVoice = voice?.peerVoiceStates?.[opp.id];
     const isLocallyMuted = voice?.locallyMutedIds?.has(opp.id);
     const isSpeaking = voice?.speakingIds?.has(opp.id);
+    const colorIdx = Math.max(0, canonicalOrder.indexOf(opp.id)) % 6;
 
     return (
       <div
@@ -189,7 +201,7 @@ export default function GameTable({
           .join(' ')}
       >
         <div className="opp-avatar-wrap">
-          <span className={`avatar-circle avatar-${idx % 6}`}>
+          <span className={`avatar-circle avatar-${colorIdx}`}>
             {getAvatarInitials(opp.name)}
           </span>
           <span
@@ -338,7 +350,10 @@ export default function GameTable({
             )}
           </div>
 
-          <span className="avatar-circle sm avatar-0" title={me?.name || 'You'}>
+          <span
+            className={`avatar-circle sm avatar-${Math.max(0, myOrderIdx) % 6}`}
+            title={me?.name || 'You'}
+          >
             {getAvatarInitials(me?.name)}
           </span>
         </div>
@@ -351,13 +366,13 @@ export default function GameTable({
       <div className="table-workspace">
         <div className="table-stage">
           <div className="opponents-top-row">
-            {topOpponents.map((opp, idx) => renderOpponentCard(opp, idx))}
+            {topOpponents.map((opp) => renderOpponentCard(opp))}
           </div>
 
           <div className="table-middle-grid">
             {leftOpponent && (
               <div className="side-seat left">
-                {renderOpponentCard(leftOpponent, 4)}
+                {renderOpponentCard(leftOpponent)}
               </div>
             )}
 
@@ -411,7 +426,7 @@ export default function GameTable({
 
             {rightOpponent && (
               <div className="side-seat right">
-                {renderOpponentCard(rightOpponent, 2)}
+                {renderOpponentCard(rightOpponent)}
               </div>
             )}
           </div>
